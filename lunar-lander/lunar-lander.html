@@ -644,9 +644,8 @@
         else if (k === "ArrowUp" || k === "w" || k === "W" || k === " ") keys.thrust = false;
       });
       /* ================= Drag steering =================
-         Device tilt steering is dead on the Charm — no permission
-         prompt ever appears and no motion data reaches the page —
-         so steering falls back to drag: touch down anywhere on the
+         Tilt steering isn't available to web pages on this device,
+         so steering is done by drag: touch down anywhere on the
          sky (the canvas; the Rotate/Thrust buttons are separate
          elements, so drags starting on them never steer) and drag
          left or right. The ship leans toward a target set by the
