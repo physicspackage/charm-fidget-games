@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
     <title>Sudoku</title>
@@ -47,15 +47,18 @@
           --shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
         }
       }
-      * { box-sizing: border-box; }
-      html, body { margin: 0; padding: 0; }
+      * { box-sizing: border-box; touch-action: manipulation; }
+      html, body { margin: 0; padding: 0; touch-action: manipulation; overscroll-behavior: none; }
+      html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       body {
         background: var(--bg);
         color: var(--ink);
         font-family: ui-sans-system, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
         -webkit-tap-highlight-color: transparent;
         min-height: 100dvh;
+        touch-action: manipulation;
       }
+      button, .cell { touch-action: manipulation; }
       .wrap {
         max-width: 540px;
         margin: 0 auto;
@@ -390,6 +393,27 @@
     <script>
       (function () {
         "use strict";
+
+        // ---------- Zoom lock (keep the game at full view on small screens) ----------
+        // Viewport meta handles most browsers; these handlers cover iOS Safari
+        // and webviews that ignore user-scalable=no.
+        document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
+        document.addEventListener("gesturechange", function (e) { e.preventDefault(); }, { passive: false });
+        document.addEventListener("gestureend", function (e) { e.preventDefault(); }, { passive: false });
+        document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
+        document.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+        document.addEventListener("touchstart", function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+        document.addEventListener("touchmove", function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+        var lastTouchEnd = 0;
+        var lastTouchTarget = null;
+        document.addEventListener("touchend", function (e) {
+          var now = Date.now();
+          // Only suppress a rapid second tap on the same element (double-tap
+          // zoom gesture) so fast taps on different cells/buttons still work.
+          if (now - lastTouchEnd <= 300 && e.target === lastTouchTarget) e.preventDefault();
+          lastTouchEnd = now;
+          lastTouchTarget = e.target;
+        }, { passive: false });
 
         // ---------- Sudoku engine ----------
         function shuffled(arr) {

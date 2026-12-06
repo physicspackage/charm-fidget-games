@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
     <title>Asteroids</title>
@@ -36,7 +36,13 @@
         }
       }
       * { box-sizing: border-box; }
-      html, body { height: 100%; }
+      html, body {
+        height: 100%;
+        /* manipulation = pan/scroll gestures only: kills double-tap zoom
+           without blocking taps on the controls */
+        touch-action: manipulation;
+        overscroll-behavior: none;
+      }
       body {
         margin: 0;
         background: var(--bg);
@@ -745,6 +751,25 @@
       });
 
       startBtn.addEventListener("click", startGame);
+
+      // ---------- Zoom lock: no pinch zoom, no double-tap zoom ----------
+      // iOS Safari gesture events (pinch)
+      document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+      document.addEventListener("gesturechange", function (e) { e.preventDefault(); });
+      document.addEventListener("gestureend", function (e) { e.preventDefault(); });
+      // Multi-touch pinch anywhere that touch-action doesn't already cover
+      document.addEventListener("touchmove", function (e) {
+        if (e.touches && e.touches.length > 1) e.preventDefault();
+      }, { passive: false });
+      // Double-tap zoom: swallow a second tap that lands within 300ms.
+      // Single taps and the hold-to-press controls (pointerdown) are unaffected.
+      var lastTapEnd = 0;
+      document.addEventListener("touchend", function (e) {
+        var now = Date.now();
+        if (now - lastTapEnd <= 300) e.preventDefault();
+        lastTapEnd = now;
+      }, { passive: false });
+      document.addEventListener("dblclick", function (e) { e.preventDefault(); });
 
       // ---------- Boot ----------
       resize();

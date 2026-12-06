@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
     <title>Lunar Lander</title>
@@ -22,7 +22,8 @@
         --cyan: #6fd3ff;
       }
       * { box-sizing: border-box; }
-      html, body { height: 100%; }
+      html, body { height: 100%; touch-action: manipulation; }
+      html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       body {
         margin: 0;
         background: var(--bg);
@@ -36,7 +37,7 @@
         user-select: none;
         -webkit-tap-highlight-color: transparent;
       }
-      button { font-family: inherit; }
+      button { font-family: inherit; touch-action: manipulation; }
 
       /* ---------- HUD ---------- */
       #hud {
@@ -401,6 +402,33 @@
     </div>
 
     <script>
+      /* Zoom lock — keep the game at full view on the small screen so
+         edge buttons never get pushed out of sight. Blocks pinch zoom
+         (iOS gesture events + multi-touch) and double-tap zoom, which
+         the viewport meta alone no longer stops on modern Safari. */
+      (function () {
+        function block(e) { if (e.cancelable) e.preventDefault(); }
+        document.addEventListener("gesturestart", block, { passive: false });
+        document.addEventListener("gesturechange", block, { passive: false });
+        document.addEventListener("gestureend", block, { passive: false });
+        document.addEventListener("touchmove", function (e) {
+          if (e.touches && e.touches.length > 1) block(e);
+        }, { passive: false });
+        var lastTouchEnd = 0;
+        document.addEventListener("touchend", function (e) {
+          var now = Date.now();
+          if (now - lastTouchEnd <= 350) block(e);
+          lastTouchEnd = now;
+        }, { passive: false });
+        document.addEventListener("wheel", function (e) {
+          if (e.ctrlKey) block(e);
+        }, { passive: false });
+        document.addEventListener("keydown", function (e) {
+          if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "-" || e.key === "=" || e.key === "0")) block(e);
+        });
+      })();
+    </script>
+    <script>
       "use strict";
       /* ================= World ================= */
       var WORLD_W = 1000, WORLD_H = 625;
@@ -644,8 +672,9 @@
         else if (k === "ArrowUp" || k === "w" || k === "W" || k === " ") keys.thrust = false;
       });
       /* ================= Drag steering =================
-         Tilt steering isn't available to web pages on this device,
-         so steering is done by drag: touch down anywhere on the
+         Device tilt steering is dead on the Charm — no permission
+         prompt ever appears and no motion data reaches the page —
+         so steering falls back to drag: touch down anywhere on the
          sky (the canvas; the Rotate/Thrust buttons are separate
          elements, so drags starting on them never steer) and drag
          left or right. The ship leans toward a target set by the

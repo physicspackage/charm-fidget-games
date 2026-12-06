@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>Dice Roller</title>
@@ -17,7 +17,8 @@
   :root{ --bg:#0d1310; --surface:#18211c; --surface2:#1e2a23; --ink:#eef2ec; --muted:#9aaca0; --line:#2a3a30; }
 }
 *{box-sizing:border-box}
-html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;-webkit-tap-highlight-color:transparent;touch-action:manipulation;overscroll-behavior:none}
+button{touch-action:manipulation}
 .wrap{max-width:680px;margin:0 auto;padding:10px 14px 30px}
 .topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:2px 2px 10px}
 .topbar h1{font-family:Sora,system-ui,sans-serif;font-size:26px;line-height:1;margin:0;letter-spacing:-.03em;font-weight:800}
@@ -29,7 +30,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
 .statpill b{display:block;font-family:"IBM Plex Mono",monospace;font-size:15px;line-height:1}
 .statpill span{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;white-space:nowrap}
 
-/* Felt tray — dice + total + ROLL all together, visible without scrolling */
+/* Felt tray — 3D table + total + ROLL all together, visible without scrolling */
 .tray{background:radial-gradient(120% 140% at 50% 0%, var(--felt2) 0%, var(--felt) 52%, var(--felt-dark) 100%);border-radius:24px;padding:14px 14px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12), inset 0 -18px 30px rgba(0,0,0,.25), 0 10px 24px rgba(0,0,0,.18);position:relative;overflow:hidden}
 .tray::before{content:"";position:absolute;inset:8px;border:1px dashed rgba(255,255,255,.18);border-radius:16px;pointer-events:none}
 .totalrow{display:flex;align-items:flex-end;justify-content:space-between;color:#fff;position:relative;z-index:2;padding:0 4px 2px;gap:12px}
@@ -37,12 +38,18 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
 .total-num{font-family:Sora,sans-serif;font-size:48px;line-height:.95;font-weight:800;letter-spacing:-.04em}
 .total-num small{font-size:15px;font-weight:700;opacity:.95;letter-spacing:0}
 .formula{font-family:"IBM Plex Mono",monospace;font-size:13px;background:rgba(0,0,0,.25);color:#fff;padding:7px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.15);white-space:nowrap}
-.dice-area{min-height:146px;display:flex;flex-wrap:wrap;gap:14px 12px;align-items:center;justify-content:center;padding:14px 6px 8px;position:relative;z-index:1}
-.empty{color:rgba(255,255,255,.78);text-align:center;padding:16px 10px;font-size:14px;line-height:1.5}
-.empty strong{color:#fff;display:block;font-size:16px;margin-bottom:4px}
 
-/* ROLL inside the tray, right under the dice */
-.roll-wrap{position:relative;z-index:2;margin-top:6px}
+/* ---- Real 3D table (Three.js canvas) ---- */
+.stage-wrap{position:relative;z-index:1;margin-top:8px}
+#stage3d{height:330px;border-radius:14px;overflow:hidden;background:#12512f;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14), inset 0 -24px 40px rgba(0,0,0,.30)}
+#stage3d canvas{display:block;width:100%;height:100%}
+.stage-wrap.crit #stage3d{box-shadow:0 0 0 2px var(--gold), 0 0 26px rgba(232,169,28,.85), inset 0 0 0 1px rgba(255,255,255,.14)}
+.stage-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:rgba(255,255,255,.82);font-size:14px;line-height:1.5;padding:20px;pointer-events:none}
+.stage-empty strong{color:#fff;display:block;font-size:16px;margin-bottom:4px}
+.crit-badge{position:absolute;top:10px;right:12px;z-index:5;background:var(--gold);color:#111;font-size:11px;font-weight:800;letter-spacing:.06em;padding:5px 9px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.35);text-transform:uppercase;display:none}
+
+/* ROLL inside the tray, right under the table */
+.roll-wrap{position:relative;z-index:2;margin-top:10px}
 .roll-btn{
   width:100%;min-height:68px;border-radius:18px;border:none;cursor:pointer;
   background:linear-gradient(180deg,#f2b824 0%, var(--gold) 55%, #d99a0d 100%);color:#1a1200;
@@ -58,18 +65,6 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
 .tray-foot .toggles{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
 .tray-foot button{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:8px 12px;min-height:38px;font-weight:700;cursor:pointer;font-size:12.5px}
 .tray-foot button[aria-pressed="false"]{opacity:.65}
-
-/* ---- True polyhedral dice (SVG, number on the front face) ---- */
-.die-wrap{width:100px;height:108px;position:relative;flex:0 0 auto;cursor:pointer;user-select:none;-webkit-user-select:none;outline:none;background:none;border:none;padding:0}
-.die-wrap:focus-visible{outline:3px solid #fff;outline-offset:3px;border-radius:14px}
-.die-shadow{position:absolute;left:10px;right:10px;bottom:1px;height:14px;background:rgba(0,0,0,.38);border-radius:50%;filter:blur(5px)}
-.poly-scene{width:96px;height:96px;margin:0 auto;position:relative;will-change:transform}
-.poly-scene svg{width:100%;height:100%;display:block;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35));overflow:visible}
-.die-wrap.crit .poly-scene svg{filter:drop-shadow(0 0 7px rgba(232,169,28,.95)) drop-shadow(0 3px 4px rgba(0,0,0,.35))}
-.die-wrap.fumble .poly-scene svg{filter:drop-shadow(0 0 7px rgba(220,38,38,.8)) drop-shadow(0 3px 4px rgba(0,0,0,.35))}
-.face-num-svg{font-family:"IBM Plex Mono",monospace;font-weight:700;text-anchor:middle;dominant-baseline:central}
-.crit-badge{position:absolute;top:-4px;right:-6px;z-index:5;background:var(--gold);color:#111;font-size:10px;font-weight:800;letter-spacing:.05em;padding:4px 7px;border-radius:999px;box-shadow:0 4px 10px rgba(0,0,0,.3);text-transform:uppercase}
-.die-name{position:absolute;left:0;right:0;bottom:-1px;text-align:center;color:rgba(255,255,255,.92);font-family:"IBM Plex Mono",monospace;font-size:10.5px;font-weight:700;text-shadow:0 1px 4px rgba(0,0,0,.5)}
 
 /* Controls */
 .card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px;margin-top:14px}
@@ -106,9 +101,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
 .hist-empty{color:var(--muted);font-size:13px;text-align:center;padding:14px;border:1px dashed var(--line);border-radius:14px;background:var(--surface)}
 .hint{font-size:12.5px;color:var(--muted);text-align:center;line-height:1.6;margin-top:14px;padding:0 10px}
 @media(max-width:420px){
-  .dice-area{gap:12px 8px;min-height:132px;padding-top:10px}
-  .die-wrap{width:86px;height:96px}
-  .poly-scene{width:82px;height:82px}
+  #stage3d{height:300px}
   .total-num{font-size:42px}.topbar h1{font-size:23px}.roll-word{font-size:26px}
   .roll-btn{min-height:62px;gap:8px}
 }
@@ -119,7 +112,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
   <div class="topbar">
     <div>
       <h1>Dice <span>Roller</span></h1>
-      <div class="sub">Real polyhedral dice on the felt — every die is its true shape.</div>
+      <div class="sub">Real 3D dice on the felt — every die is its true shape, tumbling for real.</div>
     </div>
     <div class="pill">
       <div class="statpill"><b id="statRolls">0</b><span>Rolls</span></div>
@@ -135,8 +128,10 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
       </div>
       <div class="formula" id="formula">2 × d6</div>
     </div>
-    <div class="dice-area" id="diceArea">
-      <div class="empty"><strong>Your dice are ready</strong>Choose how many and what kind below, then hit ROLL.</div>
+    <div class="stage-wrap" id="stageWrap">
+      <div id="stage3d" role="img" aria-label="3D dice table. Dice tumble here when rolled."></div>
+      <div class="stage-empty" id="stageEmpty"><strong>Your dice are ready</strong><span>Choose how many and what kind below, then hit ROLL.</span></div>
+      <div class="crit-badge" id="critBadge">Crit!</div>
     </div>
     <div class="roll-wrap">
       <button class="roll-btn" id="rollBtn" aria-label="Roll the dice">
@@ -144,9 +139,9 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
         <span class="roll-config" id="rollConfig">2 × d6 — tap to roll</span>
       </button>
     </div>
-    <div class="tap-hint">👆 Tap any die to re-roll just that one</div>
+    <div class="tap-hint">👆 Tap any die on the table to re-roll just that one</div>
     <div class="tray-foot">
-      <span id="trayHint">True shapes: d4 tetrahedron · d8 octahedron · d12 dodecahedron · d20 icosahedron</span>
+      <span id="trayHint">True shapes, real physics: d4 tetrahedron · d8 octahedron · d12 dodecahedron · d20 icosahedron</span>
       <div class="toggles">
         <button id="soundBtn" type="button" aria-pressed="true">🔊 Rattle on</button>
         <button id="hapticsBtn" type="button" aria-pressed="true">📳 Buzz on</button>
@@ -203,10 +198,33 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
     <div class="hist-list" id="histList"><div class="hist-empty">No rolls yet — your last totals will show up here.</div></div>
   </section>
 
-  <p class="hint">Every die is drawn as its real polyhedron — tetrahedron, cube, octahedron, ten-sided trapezohedron, dodecahedron, icosahedron. The rolled number sits on the front face of the die itself. Rolling max on every die is a <strong>crit</strong> (gold glow). Tap any single die to re-roll just that one.</p>
+  <p class="hint">Every die is a real 3D solid — tetrahedron, cube, octahedron, ten-sided trapezohedron, dodecahedron, icosahedron — thrown with real physics, so it bounces, collides, and settles on the felt. The number on the face that lands up is your roll. Rolling max on every die is a <strong>crit</strong> (gold glow). Tap any single die on the table to re-roll just that one.</p>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
 <script>
+/* Zoom lock: stop pinch zoom and double-tap zoom so the game stays at full
+   view on the small Charm screen and edge buttons stay reachable. */
+(function(){
+  function block(e){ if(e.cancelable) e.preventDefault(); }
+  document.addEventListener('gesturestart', block, {passive:false});
+  document.addEventListener('gesturechange', block, {passive:false});
+  document.addEventListener('gestureend', block, {passive:false});
+  document.addEventListener('dblclick', block, {passive:false});
+  document.addEventListener('touchmove', function(e){ if(e.touches && e.touches.length > 1) block(e); }, {passive:false});
+  var lastTouchEnd = 0;
+  document.addEventListener('touchend', function(e){
+    /* Block double-tap zoom on the tray/background, but never swallow rapid
+       repeat taps on real buttons (steppers, ROLL, the dice themselves). */
+    if(e.target && e.target.closest && e.target.closest('button')){ lastTouchEnd = 0; return; }
+    var now = Date.now();
+    if(now - lastTouchEnd <= 350) block(e);
+    lastTouchEnd = now;
+  }, {passive:false});
+  document.addEventListener('wheel', function(e){ if(e.ctrlKey) block(e); }, {passive:false});
+})();
+
 (function(){
   var count = 2, sides = 6;
   var results = [], history = [], totalRolls = 0, sumTotals = 0;
@@ -215,7 +233,10 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var hasVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 
-  var diceArea = document.getElementById('diceArea');
+  var stageWrap = document.getElementById('stageWrap');
+  var stageEl = document.getElementById('stage3d');
+  var stageEmpty = document.getElementById('stageEmpty');
+  var critBadge = document.getElementById('critBadge');
   var totalNum = document.getElementById('totalNum');
   var totalNote = document.getElementById('totalNote');
   var formulaEl = document.getElementById('formula');
@@ -236,6 +257,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
   }
 
   var sideNames = {4:'tetra',6:'classic',8:'octa',10:'deca',12:'dodeca',20:'iconic'};
+  var shapeNames = {4:'d4 · tetrahedron', 6:'d6 · cube', 8:'d8 · octahedron', 10:'d10 · ten-sided', 12:'d12 · dodecahedron', 20:'d20 · icosahedron'};
 
   /* ---------- Haptics ---------- */
   function buzz(pattern){ if(!hapticsOn || !hasVibrate) return; try{ navigator.vibrate(pattern); }catch(e){} }
@@ -296,226 +318,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
     clackAt(now + landSec + 0.07, 0.13, 1050);
   }
 
-  /* ============================================================
-     TRUE POLYHEDRAL DICE — SVG geometry per die type.
-     Each die is its real shape; the rolled value is printed on
-     the front face of that shape (central face of the drawing).
-     viewBox is 0 0 100 100 for every die.
-  ============================================================ */
-  var SVGNS = 'http://www.w3.org/2000/svg';
-  function el(name, attrs){
-    var n = document.createElementNS(SVGNS, name);
-    for(var k in attrs) n.setAttribute(k, attrs[k]);
-    return n;
-  }
-  function pts(arr){ return arr.map(function(p){ return p[0]+','+p[1]; }).join(' '); }
-  function poly(svg, points, fill, stroke){
-    svg.appendChild(el('polygon', {points: pts(points), fill: fill, stroke: stroke || 'rgba(10,20,14,.35)', 'stroke-width': 1.4, 'stroke-linejoin': 'round'}));
-  }
-  function numText(svg, x, y, value, size, color){
-    var t = el('text', {x: x, y: y + 1, 'class': 'face-num-svg', 'font-size': size, fill: color || '#ffffff'});
-    t.textContent = value;
-    svg.appendChild(t);
-    return t;
-  }
-  function pip(svg, cx, cy, r, fill){ svg.appendChild(el('circle', {cx: cx, cy: cy, r: r, fill: fill || '#1c2a21'})); }
-  function pipMap(v){ return {1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]}[v]||[]; }
-
-  // Palettes: [front, light, mid, dark, numberColor]
-  var PAL = {
-    4:  ['#2f9e6e','#5cc48f','#238257','#176344','#ffffff'],
-    6:  ['#ffffff','#f3f0e6','#ddd8c8','#c9c3ae','#18211b'],
-    8:  ['#3b6fd4','#6f9bea','#2c55ab','#1e3d7d','#ffffff'],
-    10: ['#c93a4b','#e86a78','#a92c3d','#7e1f2e','#ffffff'],
-    12: ['#e08a12','#f5b74a','#c2730c','#96600a','#ffffff'],
-    20: ['#0f766e','#2aa79b','#0b5d56','#084540','#ffffff']
-  };
-
-  function makeSVG(){ var s = el('svg', {viewBox:'0 0 100 100', 'aria-hidden':'true'}); return s; }
-
-  /* d4 — tetrahedron: big triangle split into 4 small triangles by joining midpoints.
-     The central inverted triangle is the front face and carries the number. */
-  function svgD4(value, pal){
-    var s = makeSVG();
-    var T=[50,6], L=[7,82], R=[93,82], ML=[28.5,44], MR=[71.5,44], MB=[50,82];
-    poly(s, [T, ML, MR], pal[1]);            // top face
-    poly(s, [ML, L, MB], pal[2]);            // bottom-left face
-    poly(s, [MR, MB, R], pal[3]);            // bottom-right face
-    poly(s, [ML, MR, MB], pal[0]);           // front (central) face
-    // number sits at the centroid of the central inverted triangle, sized to stay inside it
-    numText(s, 50, 57, value, String(value).length >= 2 ? 14 : 18, pal[4]);
-    return s;
-  }
-
-  /* d6 — cube in isometric view: front square + top + right side. Pips (or number) on the front face. */
-  function svgD6(value, pal){
-    var s = makeSVG();
-    var F=[[28,40],[70,40],[70,82],[28,82]];
-    poly(s, [[28,40],[42,22],[84,22],[70,40]], pal[1]);  // top
-    poly(s, [[70,40],[84,22],[84,64],[70,82]], pal[2]);  // right side
-    poly(s, F, pal[0]);                                   // front
-    if(value >= 1 && value <= 6){
-      var on = pipMap(value);
-      var gx = [38,49,60], gy = [50,61,72];
-      for(var i=0;i<9;i++){
-        if(on.indexOf(i) >= 0) pip(s, gx[i%3], gy[Math.floor(i/3)], 4.6, (value===1 ? '#dc2626' : '#1c2a21'));
-      }
-    } else {
-      numText(s, 49, 61, value, String(value).length>=3?17:24, pal[4]);
-    }
-    return s;
-  }
-
-  /* d8 — octahedron: diamond outline, central triangle is the front face. */
-  function svgD8(value, pal){
-    var s = makeSVG();
-    var T=[50,4], R=[94,50], B=[50,96], L=[6,50];
-    var IT=[50,29], IR=[70,61], IL=[30,61];
-    poly(s, [T, L, IL, IT], pal[1]);
-    poly(s, [T, IT, IR, R], pal[2]);
-    poly(s, [L, B, IL], pal[3]);
-    poly(s, [IR, B, R], pal[2]);
-    poly(s, [IL, B, IR], pal[3]);
-    poly(s, [IT, IR, IL], pal[0]);           // front face
-    numText(s, 50, 50, value, String(value).length>=2?15:19, pal[4]);
-    return s;
-  }
-
-  /* d10 — pentagonal trapezohedron: tall kite outline, central kite is the front face. */
-  function svgD10(value, pal, display){
-    var s = makeSVG();
-    var T=[50,4], UR=[86,36], LR=[70,66], B=[50,96], LL=[30,66], UL=[14,36];
-    var IT=[50,28], IR=[68,52], IB=[50,76], IL=[32,52];
-    poly(s, [T, UR, IR, IT], pal[1]);
-    poly(s, [T, IT, IL, UL], pal[2]);
-    poly(s, [UR, LR, IB, IR], pal[2]);
-    poly(s, [UL, IL, IB, LL], pal[3]);
-    poly(s, [LR, B, IB], pal[1]);
-    poly(s, [LL, IB, B], pal[3]);
-    poly(s, [IT, IR, IB, IL], pal[0]);       // front kite face
-    var label = (display !== undefined ? display : value);
-    numText(s, 50, 52, label, String(label).length>=2?17:21, pal[4]);
-    return s;
-  }
-
-  /* d12 — dodecahedron: regular pentagon front face ringed by neighbouring pentagons. */
-  function svgD12(value, pal){
-    var s = makeSVG();
-    function reg(cx, cy, r, rot){
-      var out=[];
-      for(var i=0;i<5;i++){ var a=(rot + i*72 - 90)*Math.PI/180; out.push([Math.round((cx + r*Math.cos(a))*10)/10, Math.round((cy + r*Math.sin(a))*10)/10]); }
-      return out;
-    }
-    var outer = reg(50, 50, 45, 0);
-    var front = reg(50, 51, 28, 0);
-    for(var i=0;i<5;i++){
-      var j=(i+1)%5;
-      poly(s, [outer[i], outer[j], front[j], front[i]], i%2 ? pal[2] : pal[1]);
-    }
-    poly(s, front, pal[0]);                  // front pentagon face
-    numText(s, 50, 52, value, String(value).length>=2?17:21, pal[4]);
-    return s;
-  }
-
-  /* d20 — icosahedron, face-forward view: a pointy-top hexagon outline tiled by
-     exactly 10 triangular facets (the 10 faces you can see on a real d20 from the
-     front) — 1 central front face + 9 triangles fanned around it, every region a
-     true triangle, no quads. The number sits inside the central triangle. */
-  function svgD20(value, pal){
-    var s = makeSVG();
-    var H=[];
-    for(var i=0;i<6;i++){ var a=(-90 + i*60)*Math.PI/180; H.push([Math.round((50 + 46*Math.cos(a))*10)/10, Math.round((50 + 46*Math.sin(a))*10)/10]); }
-    // H[0] top, then clockwise: upper-right, lower-right, bottom, lower-left, upper-left
-    var T=[50,29], R=[70,64], L=[30,64];
-    var ring = [
-      [H[5], H[0], T, pal[1]],
-      [H[0], H[1], T, pal[2]],
-      [H[1], T, R, pal[3]],
-      [H[1], H[2], R, pal[1]],
-      [H[2], H[3], R, pal[2]],
-      [R, H[3], L, pal[3]],
-      [H[3], H[4], L, pal[1]],
-      [H[4], H[5], L, pal[2]],
-      [H[5], L, T, pal[3]]
-    ];
-    ring.forEach(function(t){ poly(s, [t[0], t[1], t[2]], t[3]); });
-    poly(s, [T, R, L], pal[0]);              // front triangular face
-    numText(s, 50, 52, value, String(value).length>=2?14:18, pal[4]);
-    return s;
-  }
-
-  function dieSVG(type, value, display){
-    switch(type){
-      case 4: return svgD4(value, PAL[4]);
-      case 6: return svgD6(value, PAL[6]);
-      case 8: return svgD8(value, PAL[8]);
-      case 10: return svgD10(value, PAL[10]);
-      case 12: return svgD12(value, PAL[12]);
-      case 20: return svgD20(value, PAL[20]);
-      default: return svgD6(value, PAL[6]);
-    }
-  }
-  var shapeNames = {4:'d4 · tetrahedron', 6:'d6 · cube', 8:'d8 · octahedron', 10:'d10 · ten-sided', 12:'d12 · dodecahedron', 20:'d20 · icosahedron'};
-
-  function createDie(value, idx){
-    var wrapEl = document.createElement('button');
-    wrapEl.type = 'button';
-    wrapEl.className = 'die-wrap';
-    wrapEl.dataset.index = idx;
-
-    var shadow = document.createElement('div'); shadow.className='die-shadow'; wrapEl.appendChild(shadow);
-
-    var scenes = [];
-    wrapEl.setAttribute('aria-label', 'Die ' + (idx+1) + ': ' + value + ' of ' + sides + ' (' + (shapeNames[sides] || ('d'+sides)) + '). Tap to re-roll this die.');
-    var scene = document.createElement('div'); scene.className='poly-scene';
-    scene.appendChild(dieSVG(sides, value));
-    wrapEl.appendChild(scene); scenes.push(scene);
-    var name2 = document.createElement('div'); name2.className='die-name'; name2.textContent = shapeNames[sides] || ('d' + sides); wrapEl.appendChild(name2);
-
-    if(results.length > 1 && results.every(function(v){ return v===sides; })){
-      wrapEl.classList.add('crit');
-      var badge=document.createElement('div'); badge.className='crit-badge'; badge.textContent='Crit!'; wrapEl.appendChild(badge);
-    }
-    if(results.length > 1 && results.every(function(v){ return v===1; })) wrapEl.classList.add('fumble');
-
-    wrapEl.addEventListener('click', function(){ rerollOne(idx); });
-    return {wrap: wrapEl, scenes: scenes, shadow: shadow};
-  }
-
-  /* Tumble: spin the polyhedron itself (full turns + wobble), bounce the whole die. */
-  function animateDie(parts, delayMs, durationMs){
-    if(reduceMotion || !parts.wrap.animate) return delayMs + durationMs;
-    var spinDeg = 720 + Math.floor(Math.random()*360);
-    var dir = Math.random() < 0.5 ? 1 : -1;
-    parts.scenes.forEach(function(scene, k){
-      scene.animate([
-        {transform:'rotate(0deg) scale(1)'},
-        {transform:'rotate(' + (dir*spinDeg*0.35) + 'deg) scale(1.12)', offset:0.3},
-        {transform:'rotate(' + (dir*spinDeg*0.7) + 'deg) scale(.94)', offset:0.62},
-        {transform:'rotate(' + (dir*spinDeg - dir*18) + 'deg) scale(1.04)', offset:0.86},
-        {transform:'rotate(' + (dir*spinDeg) + 'deg) scale(1)', offset:1}
-      ], {duration: durationMs, delay: delayMs + k*40, easing:'cubic-bezier(.22,.75,.28,1)', fill:'none'});
-    });
-    parts.wrap.animate([
-      {transform:'translateY(0px)'},
-      {transform:'translateY(-26px)', offset:0.3},
-      {transform:'translateY(2px)', offset:0.72},
-      {transform:'translateY(-7px)', offset:0.86},
-      {transform:'translateY(0px)'}
-    ], {duration: durationMs, delay: delayMs, easing:'ease-out', fill:'none'});
-    if(parts.shadow.animate){
-      parts.shadow.animate([
-        {transform:'scaleX(1)', opacity:'1'},
-        {transform:'scaleX(.62)', opacity:'.55', offset:0.3},
-        {transform:'scaleX(1.05)', opacity:'1', offset:0.72},
-        {transform:'scaleX(.9)', opacity:'.9', offset:0.86},
-        {transform:'scaleX(1)', opacity:'1'}
-      ], {duration: durationMs, delay: delayMs, easing:'ease-out', fill:'none'});
-    }
-    return delayMs + durationMs;
-  }
-
-  /* ---------- Rendering / totals ---------- */
+  /* ---------- Labels / totals / history ---------- */
   function updateLabels(){
     countBig.textContent = count;
     countOut.textContent = count + (count===1 ? ' die' : ' dice');
@@ -529,29 +332,18 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
     });
   }
   function renderTotalsOnly(){
+    var isCrit = results.length > 1 && results.every(function(v){return v===sides;});
+    var isFumble = results.length > 1 && results.every(function(v){return v===1;});
+    stageWrap.classList.toggle('crit', isCrit);
+    critBadge.style.display = isCrit ? 'block' : 'none';
     if(!results.length){ totalNum.textContent='—'; totalNote.textContent=''; return; }
     var total = results.reduce(function(a,b){return a+b;},0);
     totalNum.textContent = total;
-    var allMax = results.every(function(v){return v===sides;});
-    var allOne = results.every(function(v){return v===1;});
-    if(allMax) totalNote.textContent='— CRIT! 🎉';
-    else if(allOne && results.length>1) totalNote.textContent='— all 1s… ouch';
+    if(isCrit) totalNote.textContent='— CRIT! 🎉';
+    else if(isFumble) totalNote.textContent='— all 1s… ouch';
     else if(results.length===1 && sides===20 && results[0]===20) totalNote.textContent='— nat 20!';
     else if(results.length===1 && sides===20 && results[0]===1) totalNote.textContent='— nat 1';
     else totalNote.textContent='';
-    diceArea.querySelectorAll('.die-wrap').forEach(function(n){
-      n.classList.toggle('crit', allMax && results.length>1);
-      n.classList.toggle('fumble', allOne && results.length>1);
-    });
-  }
-  function renderDiceStatic(){
-    diceArea.innerHTML='';
-    if(!results.length){
-      diceArea.innerHTML='<div class="empty"><strong>Your dice are ready</strong>Choose how many and what kind below, then hit ROLL — or tap a die any time to re-roll it.</div>';
-      totalNum.textContent='—'; totalNote.textContent=''; return;
-    }
-    results.forEach(function(v,i){ diceArea.appendChild(createDie(v,i).wrap); });
-    renderTotalsOnly();
   }
   function pushHistory(){
     var total = results.reduce(function(a,b){return a+b;},0);
@@ -576,64 +368,506 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
     statAvg.textContent = totalRolls ? (Math.round((sumTotals/totalRolls)*10)/10) : '—';
   }
 
-  /* ---------- Rolling ---------- */
-  function roll(opts){
-    opts = opts || {};
-    if(rolling) return;
-    rolling = true; rollBtn.disabled = true;
-    ensureAudio();
-    if(!opts.silent) buzzRollStart();
+  /* ============================================================
+     REAL 3D DICE — Three.js rendering + cannon.js physics.
+     Each die is its true polyhedron. Face geometry is derived by
+     clustering the solid's triangles by their outward normal, so
+     every face gets its own numbered texture; the matching convex
+     hull drives the physics body. The roll result is read from
+     the die's final resting orientation: the face pointing up
+     (for a d4, the vertex pointing up — like a real d4).
+  ============================================================ */
+  var PAL = {
+    4:  ['#2f9e6e','#ffffff'],
+    6:  ['#ffffff','#18211b'],
+    8:  ['#3b6fd4','#ffffff'],
+    10: ['#c93a4b','#ffffff'],
+    12: ['#e08a12','#ffffff'],
+    20: ['#0f766e','#ffffff']
+  };
+  var RADII = {4:0.88, 8:0.74, 10:0.62, 12:0.68, 20:0.70};
+  var D6_FACES = [ // [normal, value] — opposites sum to 7
+    [[1,0,0],3],[[-1,0,0],4],[[0,1,0],1],[[0,-1,0],6],[[0,0,1],2],[[0,0,-1],5]
+  ];
 
-    results = [];
-    for(var i=0;i<count;i++) results.push(1+Math.floor(Math.random()*sides));
+  var engineOK = (typeof THREE !== 'undefined') && (typeof CANNON !== 'undefined');
+  var scene, camera, renderer, world, dicePhysMat, floorPhysMat;
+  var dice = [];               // {type, mesh, body, data}
+  var dieCache = {};           // type -> {geometry, materials, shape, data}
+  var ARENA = {hw: 3.6, hd: 2.5};
+  var pending = false, pendingSince = 0, stillTime = 0, lastTick = 0;
+  var raycaster = null, pointerV = null;
 
-    diceArea.innerHTML='';
-    var partsList = results.map(function(v,i){ var p=createDie(v,i); diceArea.appendChild(p.wrap); return p; });
-    totalNum.textContent='…'; totalNote.textContent='rolling';
+  function vKey(p){ return p.x.toFixed(3)+','+p.y.toFixed(3)+','+p.z.toFixed(3); }
 
-    var baseDur = reduceMotion ? 60 : 780;
-    var landTimes = [], maxEnd = 0;
-    partsList.forEach(function(p, i){
-      var delay = reduceMotion ? 0 : i*95;
-      var dur = baseDur + Math.floor(Math.random()*140);
-      var end = animateDie(p, delay, dur);
-      landTimes.push((delay+dur)/1000);
-      if(end>maxEnd) maxEnd=end;
-      if(!opts.silent && !reduceMotion){
-        setTimeout((function(isLast){
-          return function(){ buzzLand(isLast, results.every(function(v){return v===sides;})); };
-        })(i===partsList.length-1), delay+dur);
+  /* --- raw triangles for a die type (outward-wound) --- */
+  function rawTriangles(type){
+    var tris = [], i;
+    if(type === 10){
+      // Pentagonal trapezohedron. The ring offset a is NOT free: the kite
+      // faces are only planar when a/h = (1-cos36°)/(1+cos36°) ≈ 0.1056.
+      var R = RADII[10], h = R*0.92;
+      var a = h * (1 - Math.cos(Math.PI/5)) / (1 + Math.cos(Math.PI/5));
+      var A=[], B=[];
+      for(i=0;i<5;i++){
+        var angA = i*72*Math.PI/180, angB = (36+i*72)*Math.PI/180;
+        A.push(new THREE.Vector3(R*Math.cos(angA), a, R*Math.sin(angA)));
+        B.push(new THREE.Vector3(R*Math.cos(angB), -a, R*Math.sin(angB)));
       }
-    });
-    if(!opts.silent) playRattle(count, landTimes);
-
-    setTimeout(function(){
-      totalRolls++; sumTotals += results.reduce(function(a,b){return a+b;},0);
-      renderTotalsOnly(); pushHistory(); updateStats();
-      rolling = false; rollBtn.disabled = false;
-    }, Math.max(80, maxEnd + 30));
+      var top = new THREE.Vector3(0,h,0), bot = new THREE.Vector3(0,-h,0);
+      for(i=0;i<5;i++){
+        var j=(i+1)%5;
+        tris.push([top, A[i], B[i]]);  tris.push([top, B[i], A[j]]);
+        tris.push([bot, B[j], A[j]]);  tris.push([bot, A[j], B[i]]);
+      }
+      return tris;
+    }
+    var geo = null, R2 = RADII[type];
+    if(type===4) geo = new THREE.TetrahedronGeometry(R2);
+    else if(type===8) geo = new THREE.OctahedronGeometry(R2);
+    else if(type===12) geo = new THREE.DodecahedronGeometry(R2);
+    else if(type===20) geo = new THREE.IcosahedronGeometry(R2);
+    var pos = geo.attributes.position;
+    for(i=0;i+2<pos.count;i+=3){
+      tris.push([
+        new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)),
+        new THREE.Vector3(pos.getX(i+1), pos.getY(i+1), pos.getZ(i+1)),
+        new THREE.Vector3(pos.getX(i+2), pos.getY(i+2), pos.getZ(i+2))
+      ]);
+    }
+    if(geo.dispose) geo.dispose();
+    return tris;
   }
 
-  function rerollOne(idx){
-    if(rolling || !results.length) return;
-    ensureAudio(); buzzTap();
-    results[idx] = 1+Math.floor(Math.random()*sides);
-    var oldWrap = diceArea.querySelectorAll('.die-wrap')[idx];
-    if(!oldWrap){ renderDiceStatic(); return; }
-    var p = createDie(results[idx], idx);
-    diceArea.replaceChild(p.wrap, oldWrap);
-    var dur = reduceMotion ? 60 : 720;
-    animateDie(p, 0, dur);
-    playSingleRattle(dur/1000);
+  /* --- cluster triangles into true faces; assign values --- */
+  function buildDieData(type){
+    var tris = rawTriangles(type).map(function(t){
+      var n = new THREE.Vector3().subVectors(t[1],t[0]).cross(new THREE.Vector3().subVectors(t[2],t[0]));
+      var cen = t[0].clone().add(t[1]).add(t[2]);
+      if(n.dot(cen) < 0){ var tmp=t[1]; t[1]=t[2]; t[2]=tmp; } // force outward winding
+      return t;
+    });
+    var clusters = [];
+    tris.forEach(function(t){
+      var n = new THREE.Vector3().subVectors(t[1],t[0]).cross(new THREE.Vector3().subVectors(t[2],t[0]));
+      if(n.lengthSq() < 1e-12) return;
+      n.normalize();
+      var found = null;
+      for(var i=0;i<clusters.length;i++){ if(clusters[i].normal.dot(n) > 0.999){ found = clusters[i]; break; } }
+      if(!found){ found = {normal:n.clone(), verts:[], keys:{}}; clusters.push(found); }
+      t.forEach(function(p){
+        var k = vKey(p);
+        if(!found.keys[k]){ found.keys[k]=1; found.verts.push(p.clone()); }
+      });
+    });
+    var allVerts = [], vertIndex = {};
+    var faces = clusters.map(function(c){
+      var cen = new THREE.Vector3();
+      c.verts.forEach(function(p){ cen.add(p); });
+      cen.divideScalar(c.verts.length);
+      var nrm = c.normal.clone();
+      if(nrm.dot(cen) < 0) nrm.negate();
+      var u = c.verts[0].clone().sub(cen).normalize();
+      var v = new THREE.Vector3().crossVectors(nrm, u);
+      var ordered = c.verts.slice().sort(function(p1, p2){
+        var d1 = p1.clone().sub(cen), d2 = p2.clone().sub(cen);
+        return Math.atan2(d1.dot(v), d1.dot(u)) - Math.atan2(d2.dot(v), d2.dot(u));
+      });
+      ordered.forEach(function(p){
+        var k = vKey(p);
+        if(!(k in vertIndex)){ vertIndex[k] = allVerts.length; allVerts.push(p); }
+      });
+      return {normal:nrm, centroid:cen, verts:ordered, value:0};
+    });
+    // Opposite faces sum to sides+1, like real dice
+    var nextLow = 1, i, j;
+    for(i=0;i<faces.length;i++){
+      if(faces[i].value) continue;
+      var opp = -1;
+      for(j=0;j<faces.length;j++){ if(j!==i && faces[i].normal.dot(faces[j].normal) < -0.999){ opp = j; break; } }
+      if(opp >= 0 && !faces[opp].value){ faces[i].value = nextLow; faces[opp].value = type + 1 - nextLow; nextLow++; }
+    }
+    for(i=0;i<faces.length;i++){ if(!faces[i].value) faces[i].value = nextLow++; }
+    // d4: values live on the vertices (read the top vertex, like a real d4)
+    var vertexValues = allVerts.map(function(p, idx){ return idx + 1; });
+    faces.forEach(function(f){
+      f.vertValues = f.verts.map(function(p){ return vertexValues[vertIndex[vKey(p)]]; });
+    });
+    return {faces:faces, allVerts:allVerts, vertIndex:vertIndex, vertexValues:vertexValues};
+  }
+
+  /* --- canvas face textures --- */
+  function makeCanvas(){ var c = document.createElement('canvas'); c.width = c.height = 256; return c; }
+  function baseFace(g, color){
+    g.fillStyle = color; g.fillRect(0,0,256,256);
+    var grad = g.createRadialGradient(128,108,20,128,128,195);
+    grad.addColorStop(0,'rgba(255,255,255,0.20)'); grad.addColorStop(1,'rgba(0,0,0,0.22)');
+    g.fillStyle = grad; g.fillRect(0,0,256,256);
+  }
+  function drawPips(g, value, color){
+    var P = {1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]}[value] || [];
+    var gx = [64,128,192], gy = [64,128,192];
+    P.forEach(function(idx){
+      g.beginPath();
+      g.arc(gx[idx%3], gy[Math.floor(idx/3)], value===1 ? 34 : 25, 0, Math.PI*2);
+      g.fillStyle = (value===1) ? '#dc2626' : color;
+      g.fill();
+    });
+  }
+  function faceTexture(type, face){
+    var pal = PAL[type], c = makeCanvas(), g = c.getContext('2d');
+    baseFace(g, pal[0]);
+    g.fillStyle = pal[1]; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if(type === 4){
+      // Real d4 style: a number at each corner (the vertex values)
+      g.font = '700 58px "IBM Plex Mono", monospace';
+      face.verts.forEach(function(p, idx){
+        var uv = face.vertUVs[idx];
+        var x = (0.5 + (uv[0]-0.5)*0.60) * 256;
+        var y = (1 - (0.5 + (uv[1]-0.5)*0.60)) * 256;
+        g.fillText(String(face.vertValues[idx]), x, y);
+      });
+    } else {
+      var s = String(face.value);
+      g.font = '700 ' + (s.length >= 2 ? 100 : 126) + 'px "IBM Plex Mono", monospace';
+      g.fillText(s, 128, 134);
+    }
+    var tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    return tex;
+  }
+  function pipTexture(value){
+    var c = makeCanvas(), g = c.getContext('2d');
+    baseFace(g, '#ffffff');
+    drawPips(g, value, '#18211b');
+    var tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  /* --- geometry + materials + physics shape per die type (cached) --- */
+  function buildDieAssets(type){
+    if(dieCache[type]) return dieCache[type];
+    var assets;
+    if(type === 6){
+      var geo6 = new THREE.BoxGeometry(1.05, 1.05, 1.05);
+      var mats6 = D6_FACES.map(function(f){
+        return new THREE.MeshStandardMaterial({map: pipTexture(f[1]), roughness: 0.32, metalness: 0.04});
+      });
+      // BoxGeometry material order is [+x,-x,+y,-y,+z,-z] — matches D6_FACES
+      var shape6 = new CANNON.Box(new CANNON.Vec3(0.525, 0.525, 0.525));
+      assets = {geometry: geo6, materials: mats6, shape: shape6, data: null};
+    } else {
+      var data = buildDieData(type);
+      var positions = [], uvs = [], start = 0;
+      var geo = new THREE.BufferGeometry();
+      data.faces.forEach(function(face, fi){
+        var cen = face.centroid, n = face.normal;
+        var ref = Math.abs(n.y) > 0.9 ? new THREE.Vector3(0,0,-1) : new THREE.Vector3(0,1,0);
+        var axisV = ref.clone().addScaledVector(n, -ref.dot(n)).normalize();
+        var axisU = new THREE.Vector3().crossVectors(axisV, n);
+        var maxR = 0;
+        face.verts.forEach(function(p){ maxR = Math.max(maxR, p.distanceTo(cen)); });
+        function uvOf(p){
+          var d = p.clone().sub(cen);
+          return [0.5 + d.dot(axisU)/(2*maxR)*0.98, 0.5 + d.dot(axisV)/(2*maxR)*0.98];
+        }
+        face.vertUVs = face.verts.map(uvOf);
+        for(var k=1;k<face.verts.length-1;k++){
+          [face.verts[0], face.verts[k], face.verts[k+1]].forEach(function(p){
+            positions.push(p.x, p.y, p.z);
+            var t = uvOf(p); uvs.push(t[0], t[1]);
+          });
+          geo.addGroup(start, 3, fi); start += 3;
+        }
+      });
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.computeVertexNormals();
+      var mats = data.faces.map(function(face){
+        return new THREE.MeshStandardMaterial({map: faceTexture(type, face), roughness: 0.34, metalness: 0.05});
+      });
+      // Edge outlines from the true face loops
+      var edgePts = [];
+      data.faces.forEach(function(face){
+        for(var k=0;k<face.verts.length;k++){
+          var p1 = face.verts[k], p2 = face.verts[(k+1)%face.verts.length];
+          edgePts.push(p1.x,p1.y,p1.z, p2.x,p2.y,p2.z);
+        }
+      });
+      var edgeGeo = new THREE.BufferGeometry();
+      edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(edgePts, 3));
+      var cVerts = data.allVerts.map(function(p){ return new CANNON.Vec3(p.x, p.y, p.z); });
+      var cFaces = data.faces.map(function(face){
+        return face.verts.map(function(p){ return data.vertIndex[vKey(p)]; });
+      });
+      var shape = new CANNON.ConvexPolyhedron(cVerts, cFaces);
+      assets = {geometry: geo, materials: mats, shape: shape, data: data, edgeGeo: edgeGeo};
+    }
+    dieCache[type] = assets;
+    return assets;
+  }
+
+  /* --- scene / world setup --- */
+  function initEngine(){
+    renderer = new THREE.WebGLRenderer({antialias:true});
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setClearColor(0x12512f, 1);
+    stageEl.appendChild(renderer.domElement);
+
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+    var sun = new THREE.DirectionalLight(0xffffff, 0.85);
+    sun.position.set(3.5, 7, 4);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -5.5; sun.shadow.camera.right = 5.5;
+    sun.shadow.camera.top = 5.5; sun.shadow.camera.bottom = -5.5;
+    sun.shadow.camera.far = 25;
+    sun.shadow.bias = -0.0004;
+    scene.add(sun);
+    var fill = new THREE.DirectionalLight(0xd8ffe2, 0.25);
+    fill.position.set(-4, 3, -3);
+    scene.add(fill);
+
+    var floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(ARENA.hw*2 + 1.6, ARENA.hd*2 + 1.6),
+      new THREE.MeshStandardMaterial({color: 0x17603a, roughness: 1, metalness: 0})
+    );
+    floor.rotation.x = -Math.PI/2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    world = new CANNON.World();
+    world.gravity.set(0, -9.82, 0);
+    world.broadphase = new CANNON.SAPBroadphase(world);
+    world.allowSleep = true;
+    world.solver.iterations = 10;
+    dicePhysMat = new CANNON.Material('dice');
+    floorPhysMat = new CANNON.Material('floor');
+    world.addContactMaterial(new CANNON.ContactMaterial(dicePhysMat, floorPhysMat, {friction: 0.3, restitution: 0.28}));
+    world.addContactMaterial(new CANNON.ContactMaterial(dicePhysMat, dicePhysMat, {friction: 0.2, restitution: 0.35}));
+    world.defaultContactMaterial.friction = 0.25;
+
+    var floorBody = new CANNON.Body({mass: 0, material: floorPhysMat});
+    floorBody.addShape(new CANNON.Plane());
+    floorBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1,0,0), -Math.PI/2);
+    world.addBody(floorBody);
+
+    function wall(x, z, hx, hz){
+      var b = new CANNON.Body({mass: 0, material: floorPhysMat});
+      b.addShape(new CANNON.Box(new CANNON.Vec3(hx, 3, hz)));
+      b.position.set(x, 1, z);
+      world.addBody(b);
+    }
+    wall(0, -ARENA.hd - 0.5, ARENA.hw + 1, 0.5);
+    wall(0,  ARENA.hd + 0.5, ARENA.hw + 1, 0.5);
+    wall(-ARENA.hw - 0.5, 0, 0.5, ARENA.hd + 1);
+    wall( ARENA.hw + 0.5, 0, 0.5, ARENA.hd + 1);
+
+    raycaster = new THREE.Raycaster();
+    pointerV = new THREE.Vector2();
+
+    renderer.domElement.addEventListener('pointerdown', onTableTap);
+    window.addEventListener('resize', fitStage);
+    fitStage();
+    lastTick = performance.now();
+    requestAnimationFrame(tick);
+  }
+
+  function fitStage(){
+    if(!renderer) return;
+    var w = stageEl.clientWidth || 320, h = stageEl.clientHeight || 300;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    var f = camera.aspect >= 1.8 ? 1 : Math.min(1.8, 1.9 / camera.aspect);
+    camera.position.set(0, 7.4 * f, 5.6 * f);
+    camera.lookAt(0, -0.2, 0);
+    camera.updateProjectionMatrix();
+  }
+
+  function tick(now){
+    requestAnimationFrame(tick);
+    var dt = Math.min(0.05, (now - lastTick) / 1000 || 0.016);
+    lastTick = now;
+    if(dice.length){
+      world.step(1/60, dt, 3);
+      dice.forEach(function(d){
+        d.mesh.position.copy(d.body.position);
+        d.mesh.quaternion.copy(d.body.quaternion);
+      });
+      if(pending){
+        // Felt grip: once a die is down to a slow creep, bleed off the last
+        // of its roll so round dice (d12/d20) settle instead of wandering.
+        dice.forEach(function(d){
+          var b = d.body;
+          if(b.sleepState !== 2 && b.velocity.length() < 1.0 && b.angularVelocity.length() < 2.5){
+            b.angularVelocity.scale(0.88, b.angularVelocity);
+            b.velocity.scale(0.94, b.velocity);
+          }
+        });
+        var allStill = dice.every(function(d){
+          return d.body.sleepState === 2 ||
+            (d.body.velocity.length() < 0.09 && d.body.angularVelocity.length() < 0.09);
+        });
+        stillTime = allStill ? stillTime + dt : 0;
+        if(stillTime > 0.45 || now - pendingSince > 5000) finalizeRoll();
+      }
+    }
+    renderer.render(scene, camera);
+  }
+
+  /* --- reading the result off a settled die --- */
+  var _q = null;
+  function readValue(d){
+    var q = d.body.quaternion;
+    _q = _q || new THREE.Quaternion();
+    _q.set(q.x, q.y, q.z, q.w);
+    var i, best = -Infinity, val = 1;
+    if(d.type === 6){
+      var n6 = new THREE.Vector3();
+      D6_FACES.forEach(function(f){
+        n6.set(f[0][0], f[0][1], f[0][2]).applyQuaternion(_q);
+        if(n6.y > best){ best = n6.y; val = f[1]; }
+      });
+      return val;
+    }
+    var data = d.data;
+    if(d.type === 4){
+      var v4 = new THREE.Vector3();
+      for(i=0;i<data.allVerts.length;i++){
+        v4.copy(data.allVerts[i]).applyQuaternion(_q);
+        if(v4.y > best){ best = v4.y; val = data.vertexValues[i]; }
+      }
+      return val;
+    }
+    var nf = new THREE.Vector3();
+    data.faces.forEach(function(face){
+      nf.copy(face.normal).applyQuaternion(_q);
+      if(nf.y > best){ best = nf.y; val = face.value; }
+    });
+    return val;
+  }
+
+  /* ---------- Dice management / rolling ---------- */
+  function createDie(type){
+    var assets = buildDieAssets(type);
+    var mesh = new THREE.Mesh(assets.geometry, assets.materials);
+    mesh.castShadow = true;
+    mesh.receiveShadow = false;
+    if(assets.edgeGeo){
+      var edges = new THREE.LineSegments(assets.edgeGeo,
+        new THREE.LineBasicMaterial({color: 0x0a1f14, transparent: true, opacity: 0.35}));
+      mesh.add(edges);
+    }
+    mesh.userData.isDie = true;
+    var body = new CANNON.Body({
+      mass: 1, shape: assets.shape, material: dicePhysMat,
+      allowSleep: true, sleepSpeedLimit: 0.5, sleepTimeLimit: 0.3,
+      linearDamping: 0.08, angularDamping: 0.2
+    });
+    body.position.set(0, -5, 0); // parked under the table until tossed
+    var d = {type: type, mesh: mesh, body: body, data: assets.data};
+    mesh.userData.die = d;
+    scene.add(mesh);
+    world.addBody(body);
+    return d;
+  }
+  function removeDie(d){
+    scene.remove(d.mesh);
+    if(world.removeBody) world.removeBody(d.body); else world.remove(d.body);
+  }
+  function clearDice(){
+    dice.forEach(removeDie);
+    dice = [];
+    pending = false;
+    stageEmpty.style.display = 'flex';
+  }
+  function syncDice(){
+    if(dice.length && dice[0].type !== sides) clearDice();
+    while(dice.length < count) dice.push(createDie(sides));
+    while(dice.length > count) removeDie(dice.pop());
+    if(dice.length) stageEmpty.style.display = 'none';
+  }
+  function tossDie(d, idx, total){
+    var b = d.body, sp = reduceMotion ? 0.45 : 1;
+    b.wakeUp();
+    var spreadX = total > 1 ? ((idx / (total - 1)) - 0.5) * (ARENA.hw * 2 - 2.6) : 0;
+    b.position.set(
+      spreadX + (Math.random()*2 - 1) * 0.7,
+      2.1 + (idx % 3) * 0.55 + Math.random() * 0.3,
+      (Math.random()*2 - 1) * (ARENA.hd - 1.3)
+    );
+    b.quaternion.setFromEuler(Math.random()*Math.PI*2, Math.random()*Math.PI*2, Math.random()*Math.PI*2);
+    b.velocity.set((Math.random()*2 - 1) * 2.3 * sp, (1.0 + Math.random()) * sp, (Math.random()*2 - 1) * 2.3 * sp);
+    b.angularVelocity.set((Math.random()*2 - 1) * 13 * sp, (Math.random()*2 - 1) * 13 * sp, (Math.random()*2 - 1) * 13 * sp);
+  }
+  function beginPending(){
+    pending = true;
+    pendingSince = performance.now();
+    stillTime = 0;
+    rolling = true;
+    rollBtn.disabled = true;
+  }
+  function finalizeRoll(){
+    if(!pending) return;
+    pending = false;
+    dice.forEach(function(d){
+      d.body.velocity.set(0,0,0);
+      d.body.angularVelocity.set(0,0,0);
+    });
+    results = dice.map(readValue);
+    var crit = results.length > 1 && results.every(function(v){ return v === sides; });
+    totalRolls++;
+    sumTotals += results.reduce(function(a,b){ return a+b; }, 0);
+    renderTotalsOnly();
+    pushHistory();
+    updateStats();
+    buzzLand(true, crit);
+    rolling = false;
+    rollBtn.disabled = false;
+  }
+  function roll(){
+    if(!engineOK || rolling) return;
+    ensureAudio();
     buzzRollStart();
-    setTimeout(function(){
-      buzzLand(true, results.every(function(v){return v===sides;}));
-      var newTotal = results.reduce(function(a,b){return a+b;},0);
-      totalRolls++; sumTotals += newTotal;
-      renderTotalsOnly();
-      renderDiceStatic();
-      pushHistory(); updateStats();
-    }, dur + 40);
+    syncDice();
+    if(!dice.length) return;
+    dice.forEach(function(d, i){ tossDie(d, i, dice.length); });
+    totalNum.textContent = '…';
+    totalNote.textContent = 'rolling';
+    stageWrap.classList.remove('crit');
+    critBadge.style.display = 'none';
+    var landTimes = dice.map(function(_, i){ return 0.55 + i * 0.08; });
+    playRattle(dice.length, landTimes);
+    beginPending();
+  }
+  function rerollOne(d){
+    if(!engineOK || rolling || !d) return;
+    ensureAudio();
+    buzzTap();
+    buzzRollStart();
+    tossDie(d, 0, 1);
+    totalNote.textContent = 're-rolling one…';
+    playSingleRattle(0.55);
+    beginPending();
+  }
+  function onTableTap(e){
+    if(rolling || !dice.length) return;
+    var rect = renderer.domElement.getBoundingClientRect();
+    pointerV.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerV.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerV, camera);
+    var hits = raycaster.intersectObjects(scene.children, true);
+    for(var i=0;i<hits.length;i++){
+      var obj = hits[i].object;
+      while(obj && !obj.userData.isDie) obj = obj.parent;
+      if(obj && obj.userData.die){ rerollOne(obj.userData.die); return; }
+    }
   }
 
   /* ---------- Controls ---------- */
@@ -643,14 +877,11 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
   document.querySelectorAll('#sidesGrid .side-btn').forEach(function(b){
     b.addEventListener('click', function(){
       buzzTap();
-      sides=parseInt(b.dataset.sides,10);
+      sides = parseInt(b.dataset.sides, 10);
       updateLabels();
-      // Fresh faces for the new die type — never re-skin the old roll's values
-      // into the new shape (a d4 must never show a 14 left over from a d20).
-      if(results.length){
-        results = results.map(function(){ return 1+Math.floor(Math.random()*sides); });
-        renderDiceStatic();
-      }
+      // Fresh dice of the new kind get thrown right away — never show the
+      // old roll's values wearing a new shape.
+      if(engineOK && dice.length) roll();
     });
   });
   document.querySelectorAll('#presetCombos .chip').forEach(function(c){
@@ -660,10 +891,26 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
   rollBtn.addEventListener('click', function(){ roll(); });
   document.getElementById('rollAgainBtn').addEventListener('click', function(){ roll(); });
   document.getElementById('addDieBtn').addEventListener('click', function(){
-    if(count>=20) return; count++; buzzTap(); updateLabels();
-    if(results.length){ results.push(1+Math.floor(Math.random()*sides)); renderDiceStatic(); }
+    if(!engineOK || rolling || count >= 20) return;
+    count++;
+    buzzTap();
+    updateLabels();
+    syncDice();
+    var d = dice[dice.length - 1];
+    if(d){
+      ensureAudio();
+      tossDie(d, dice.length - 1, dice.length);
+      totalNote.textContent = 'new die coming in…';
+      playSingleRattle(0.55);
+      beginPending();
+    }
   });
-  document.getElementById('clearBtn').addEventListener('click', function(){ buzzTap(); results=[]; renderDiceStatic(); });
+  document.getElementById('clearBtn').addEventListener('click', function(){
+    buzzTap();
+    if(engineOK) clearDice();
+    results = [];
+    renderTotalsOnly();
+  });
   document.getElementById('clearHist').addEventListener('click', function(){ history=[]; renderHistory(); });
   soundBtn.addEventListener('click', function(){
     soundOn=!soundOn; soundBtn.textContent = soundOn ? '🔊 Rattle on' : '🔇 Rattle off';
@@ -682,10 +929,21 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:s
     if(e.code==='Space' || e.key==='r' || e.key==='R'){ e.preventDefault(); roll(); }
   });
 
+  /* ---------- Init ---------- */
   updateLabels();
-  results = [1+Math.floor(Math.random()*sides), 1+Math.floor(Math.random()*sides)];
-  totalRolls = 1; sumTotals = results.reduce(function(a,b){return a+b;},0);
-  renderDiceStatic(); pushHistory(); updateStats();
+  if(engineOK){
+    try{
+      initEngine();
+      roll(); // opening throw — dice land and the first total reads off the table
+    }catch(err){
+      engineOK = false;
+    }
+  }
+  if(!engineOK){
+    stageEmpty.innerHTML = '<strong>3D table could not load</strong><span>The 3D libraries did not come through — check your connection and reopen this page.</span>';
+    stageEmpty.style.display = 'flex';
+    rollBtn.disabled = true;
+  }
 })();
 </script>
 </body>
