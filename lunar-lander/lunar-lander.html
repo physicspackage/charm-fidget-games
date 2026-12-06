@@ -138,7 +138,30 @@
       #leanDot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: 0 0 auto; }
       #leanDot.live { background: var(--good); }
       #leanDot.wait { background: var(--accent); }
-      #dragHint { font-size: 10.5px; color: var(--dim); letter-spacing: 0.03em; }
+      #dragHint { font-size: 10.5px; color: var(--dim); letter-spacing: 0.03em; flex: 1 1 auto; min-width: 0; }
+      .refresh-btn {
+        margin-left: auto;
+        display: inline-flex; align-items: center; gap: 6px;
+        min-height: 38px; padding: 7px 13px;
+        background: rgba(255,200,87,0.14);
+        border: 1px solid rgba(255,200,87,0.5);
+        border-radius: 999px;
+        color: var(--accent);
+        font-family: inherit;
+        font-size: 11px; font-weight: 700;
+        letter-spacing: 0.12em; text-transform: uppercase;
+        cursor: pointer; flex: 0 0 auto;
+        white-space: nowrap;
+      }
+      .refresh-btn svg { width: 16px; height: 16px; fill: currentColor; flex: 0 0 auto; }
+      .refresh-btn:active { background: rgba(255,200,87,0.3); color: #fff; }
+      .refresh-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+      .refresh-btn.spinning svg { animation: refresh-spin 0.7s linear infinite; }
+      .refresh-btn[disabled] { opacity: 0.75; }
+      @keyframes refresh-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .refresh-btn.spinning svg { animation: none; }
+      }
       @media (max-width: 560px) {
         #hud { gap: 4px; padding: 5px 4px; }
         .hud-cell { padding: 3px 5px; border-radius: 6px; }
@@ -147,6 +170,8 @@
         #fuelCell { flex-basis: 58px; min-width: 48px; }
         #leanCell .value { font-size: 12.5px; letter-spacing: -0.01em; }
         #dragHint { font-size: 9.5px; }
+        .refresh-btn { min-height: 34px; padding: 6px 10px; font-size: 10px; gap: 5px; }
+        .refresh-btn svg { width: 14px; height: 14px; }
         .hud-buttons { gap: 4px; margin-left: 0; }
         .icon-btn { width: 36px; height: 36px; border-radius: 8px; }
         .icon-btn svg { width: 17px; height: 17px; }
@@ -345,7 +370,11 @@
         <span class="label">Lean</span>
         <span class="value" id="hudLean"><span id="leanDot"></span><span id="leanValText">—</span></span>
       </div>
-      <span id="dragHint">Drag the sky to lean &middot; lift your finger to level out</span>
+      <span id="dragHint">Tap to wake tilt &middot; or drag the sky to lean</span>
+      <button class="refresh-btn" id="refreshBtn" type="button" aria-label="Refresh page — load the fresh build" title="Refresh — load the fresh build">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08a6 6 0 1 1-1.41-6.24L13 11h7V4l-2.35 2.35z"/></svg>
+        <span>Refresh</span>
+      </button>
     </div>
 
     <div id="stage">
@@ -359,6 +388,7 @@
             <div><span class="k">◀ ▶ / A D</span><span>Rotate the lander</span></div>
             <div><span class="k">▲ / W / ↑</span><span>Fire the main engine</span></div>
             <div><span class="k">Touch</span><span>Hold the buttons below the screen</span></div>
+            <div><span class="k">Tilt</span><span>Tilt the Charm left &amp; right to lean — the first tap wakes the tilt sensor, and it zeroes to however you're holding it. If tilt is asleep, dragging still works.</span></div>
             <div><span class="k">Drag</span><span>Or drag left &amp; right anywhere on the sky — the lander leans with your finger, the further you drag from where you touched down, the harder it leans. Lift your finger and it eases back to level. The LEAN readout below the top bar shows your lean as you drag.</span></div>
             <div><span class="k">Touchdown</span><span>Vertical ≤ 2.8 m/s · Drift ≤ 2.0 m/s · Nearly upright</span></div>
             <div><span class="k">Pads</span><span>Narrower pad = bigger multiplier. You have 3 landers per run.</span></div>
@@ -429,6 +459,107 @@
       })();
     </script>
     <script>
+      /* TiltInput — Chief's drop-in tilt reader (CHARM_SPACES_GUIDE.md
+         section 4), inlined verbatim. Generic Sensor API Accelerometer
+         in the Charm WebView; delivers nothing until the first touch,
+         so the LAUNCH tap doubles as the unlock. read() once per frame
+         also runs the watchdog that restarts a stalled feed. */
+      /* TiltInput - tilt with automatic touch/drag fallback, for single-file Charm games.
+       *
+       *   TiltInput.init({ dragEl: canvas, maxTiltDeg: 30, deadzoneDeg: 3 });
+       *   // every frame:
+       *   var s = TiltInput.read();   // { x:-1..1, y:-1..1, source:'tilt'|'drag'|'none', live:bool }
+       *
+       * Sensor facts used here come from community reports (see CHARM_SPACES_GUIDE.md):
+       * Generic Sensor Accelerometer works in the Charm WebView, but only after the first touch.
+       * Axis SIGNS on the Charm are NOT verified; use opts.invertX / opts.invertY after checking
+       * with charm_probe.html. Default signs follow the Android/W3C convention (see guide).
+       */
+      var TiltInput = (function () {
+        var R2D = 180 / Math.PI;
+        var o = { maxTiltDeg: 30, deadzoneDeg: 3, smooth: 0.25, invertX: false, invertY: false,
+                  freshMs: 2000, dragEl: null, dragFullPx: 110, startBtn: null };
+        var accel = null, lastReading = 0, roll = 0, pitch = 0, rollS = 0, pitchS = 0;
+        var zeroRoll = 0, zeroPitch = 0, haveZero = false;
+        var drag = { down: false, id: null, sx: 0, sy: 0, x: 0, y: 0 };
+        var kickedAt = 0;
+
+        // roll/pitch from the gravity vector. Never atan2(ax, az): it snaps at +/-90 deg when upright.
+        function tiltFromAccel(ax, ay, az) {
+          return {
+            roll:  Math.atan2(ax, Math.sqrt(ay * ay + az * az)) * R2D,
+            pitch: Math.atan2(ay, Math.sqrt(ax * ax + az * az)) * R2D
+          };
+        }
+        function shape(deg) {            // deadzone + clamp -> -1..1
+          var a = Math.abs(deg);
+          if (a < o.deadzoneDeg) return 0;
+          var n = (a - o.deadzoneDeg) / (o.maxTiltDeg - o.deadzoneDeg);
+          return (deg < 0 ? -1 : 1) * Math.min(1, n);
+        }
+        function startSensor() {
+          if (accel || typeof Accelerometer === 'undefined') return;
+          try {
+            accel = new Accelerometer({ frequency: 60 });
+            accel.addEventListener('reading', function () {
+              var t = tiltFromAccel(accel.x, accel.y, accel.z);
+              roll = t.roll; pitch = t.pitch; lastReading = performance.now();
+              if (!haveZero) { zeroRoll = roll; zeroPitch = pitch; haveZero = true; }
+            });
+            accel.addEventListener('error', function () { accel = null; });  // NotAllowed/NotReadable -> fall back to drag
+            accel.start();
+          } catch (e) { accel = null; }
+        }
+        function restart() { try { if (accel) accel.stop(); } catch (e) {} accel = null; startSensor(); }
+        function live() { return lastReading > 0 && performance.now() - lastReading < o.freshMs; }
+
+        function bindDrag(el) {
+          el.addEventListener('pointerdown', function (e) {
+            if (drag.down) return;
+            drag.down = true; drag.id = e.pointerId; drag.sx = e.clientX; drag.sy = e.clientY; drag.x = drag.y = 0;
+            try { el.setPointerCapture(e.pointerId); } catch (err) {}
+            if (!live()) restart();          // the touch itself is the unlock the Charm WebView wants
+          });
+          el.addEventListener('pointermove', function (e) {
+            if (!drag.down || e.pointerId !== drag.id) return;
+            drag.x = Math.max(-1, Math.min(1, (e.clientX - drag.sx) / o.dragFullPx));
+            drag.y = Math.max(-1, Math.min(1, (e.clientY - drag.sy) / o.dragFullPx));
+          });
+          function up(e) { if (e && e.pointerId !== drag.id) return; drag.down = false; drag.x = drag.y = 0; }
+          el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+        }
+
+        return {
+          tiltFromAccel: tiltFromAccel, shape: shape,
+          init: function (opts) {
+            for (var k in opts) o[k] = opts[k];
+            startSensor();
+            if (o.dragEl) bindDrag(o.dragEl);
+            if (o.startBtn) o.startBtn.addEventListener('click', function () { restart(); });
+            document.addEventListener('visibilitychange', function () { if (!document.hidden && !live()) restart(); });
+          },
+          calibrate: function () { zeroRoll = roll; zeroPitch = pitch; haveZero = true; },   // "hold it how you like, tap Zero"
+          isLive: live,
+          // Call once per frame (rAF). Also acts as the watchdog: restart a stalled feed after 3.5 s.
+          read: function () {
+            var now = performance.now();
+            if (!live() && now - kickedAt > 3500 && !document.hidden && accel) { kickedAt = now; restart(); }
+            if (live()) {
+              rollS += (roll - zeroRoll - rollS) * o.smooth;
+              pitchS += (pitch - zeroPitch - pitchS) * o.smooth;
+              // Default mapping: right edge down => +x ; top edge away => -y .
+              // Android convention reports the reaction force, so ax is negative when the right edge
+              // dips and ay is negative when the top edge dips. UNVERIFIED on Charm -> use invertX/invertY.
+              var x = -shape(rollS), y = -shape(pitchS);
+              return { x: o.invertX ? -x : x, y: o.invertY ? -y : y, source: 'tilt', live: true };
+            }
+            if (drag.down) return { x: drag.x, y: drag.y, source: 'drag', live: false };
+            return { x: 0, y: 0, source: 'none', live: false };
+          }
+        };
+      })();
+    </script>
+    <script>
       "use strict";
       /* ================= World ================= */
       var WORLD_W = 1000, WORLD_H = 625;
@@ -449,6 +580,65 @@
         view.oy = Math.max(0, r.height - WORLD_H * view.scale);
       }
       window.addEventListener("resize", resize);
+
+      /* ================= Landing camera =================
+         As the lander's clearance over the ground below it shrinks,
+         the view eases into a zoom anchored on the ground contact
+         point — the terrain (ideally the pad) directly below the
+         lander — so the touchdown point stays framed all the way
+         down and the final descent gets more screen resolution.
+         (Anchoring on the lander, or even on the lander/ground
+         midpoint, pushed the pad out of the bottom of the frame at
+         full zoom; the contact point is what the player is aiming
+         at, so it is what the camera holds.) The zoom starts
+         building at CAM_ZOOM_ALT world units of clearance (42 m —
+         most of the descent) and follows a curve that gains
+         steadily through the whole approach, reaching CAM_MAX_ZOOM
+         at the surface. (The first cut used a smoothstep over a
+         30 m band: magnification stayed under ~1.2x until the last
+         few meters and only topped out at the surface itself, so
+         in practice the approach looked unzoomed.) Because the
+         zoom grows only as the clearance shrinks, zoom × clearance
+         stays bounded and the lander rides in the upper part of
+         the frame, in view, the whole way down. The camera state
+         eases toward its target every frame, so the zoom glides
+         in and back out instead of snapping. */
+      var cam = { zoom: 1, fx: WORLD_W / 2, fy: WORLD_H / 2 };
+      var CAM_MAX_ZOOM = 3, CAM_ZOOM_ALT = 420;
+      function updateCamera(dt) {
+        var tz = 1, tfx = WORLD_W / 2, tfy = WORLD_H / 2;
+        if (lander && state !== "menu") {
+          var gy = groundY(lander.x);
+          var dist = Math.max(0, gy - (lander.y + 17));
+          var t = Math.max(0, Math.min(1, 1 - dist / CAM_ZOOM_ALT));
+          var s = Math.pow(t, 1.4); // steady gain: ~0.4 at half-band, 1 at the surface
+          tz = 1 + (CAM_MAX_ZOOM - 1) * s;
+          // Anchor on the ground contact point directly below the
+          // lander, so the pad stays in frame at full zoom.
+          tfx = lander.x;
+          tfy = gy;
+        }
+        // Keep the zoomed window inside the world where it fits, so
+        // the camera never pans past the terrain's edges. The focus
+        // point stays at its unzoomed screen position when zoomed,
+        // so how far it can sit toward each world edge depends on
+        // where it falls in the viewport (offsets included) — clamp
+        // in those screen-space terms rather than assuming the
+        // focus sits at screen center.
+        if (view.scale > 0 && tz > 1) {
+          var vs = view.scale;
+          var fxMin = view.ox / (vs * (tz - 1));
+          var fxMax = (vs * tz * WORLD_W - view.w + view.ox) / (vs * (tz - 1));
+          var fyMin = view.oy / (vs * (tz - 1));
+          var fyMax = (vs * tz * WORLD_H - view.h + view.oy) / (vs * (tz - 1));
+          if (fxMax >= fxMin) tfx = Math.max(fxMin, Math.min(fxMax, tfx));
+          if (fyMax >= fyMin) tfy = Math.max(fyMin, Math.min(fyMax, tfy));
+        }
+        var k = Math.min(1, dt * 5);
+        cam.zoom += (tz - cam.zoom) * k;
+        cam.fx += (tfx - cam.fx) * k;
+        cam.fy += (tfy - cam.fy) * k;
+      }
 
       /* ================= Audio ================= */
       var audio = { ctx: null, muted: false, thrustGain: null, thrustSrc: null };
@@ -671,17 +861,18 @@
         else if (k === "ArrowRight" || k === "d" || k === "D") keys.right = false;
         else if (k === "ArrowUp" || k === "w" || k === "W" || k === " ") keys.thrust = false;
       });
-      /* ================= Drag steering =================
-         Device tilt steering is dead on the Charm — no permission
-         prompt ever appears and no motion data reaches the page —
-         so steering falls back to drag: touch down anywhere on the
-         sky (the canvas; the Rotate/Thrust buttons are separate
-         elements, so drags starting on them never steer) and drag
-         left or right. The ship leans toward a target set by the
-         finger's horizontal offset from the touch-down point.
-         Lift the finger and the target returns to level, so the
-         ship eases back upright. */
+      /* ================= Drag steering (fallback) =================
+         Tilt steering (TiltInput, sampled once per frame in step())
+         is primary on the Charm; drag is the fallback for when the
+         tilt sensor isn't live. Touch down anywhere on the sky (the
+         canvas; the Rotate/Thrust buttons are separate elements, so
+         drags starting on them never steer) and drag left or right.
+         The ship leans toward a target set by the finger's
+         horizontal offset from the touch-down point. Lift the
+         finger and the target returns to level, so the ship eases
+         back upright. */
       var drag = { down: false, id: null, startX: 0, lean: 0, steering: false };
+      var tiltSample = { x: 0, y: 0, source: "none", live: false };
       var DRAG_FULL_PX = 110; // horizontal drag distance for full lean
       var DRAG_MAX_DEG = 42;
 
@@ -720,11 +911,14 @@
       /* LEAN readout. It lives in the second HUD row on the left,
          below the top bar, so the Charm's camera bump (which covers
          the middle of the top bar) can't hide it. It shows the
-         current drag lean in degrees: green dot while dragging,
-         amber while the ship is easing back to level after the
-         finger lifts. */
+         current lean in degrees from whichever input is driving —
+         tilt or drag: green dot while tilt is live or the finger is
+         down, amber while the ship is easing back to level after
+         the finger lifts. The hint line beside it says "tap to wake
+         tilt" until the sensor reports live. */
       var leanDot = document.getElementById("leanDot");
       var leanValText = document.getElementById("leanValText");
+      var dragHint = document.getElementById("dragHint");
       var leanCache = "";
       function leanText(deg) {
         var r = Math.round(deg);
@@ -733,22 +927,30 @@
         return "0°";
       }
       function updateLeanReadout() {
-        var kind, text;
-        if (drag.down) {
+        var kind, text, hint;
+        if (TiltInput.isLive()) {
           kind = "live";
           text = leanText(drag.lean);
+          hint = "Tilt to lean · zeroed to how you hold it";
+        } else if (drag.down) {
+          kind = "live";
+          text = leanText(drag.lean);
+          hint = "Tap to wake tilt · drag steers meanwhile";
         } else if (drag.steering) {
           kind = "wait";
           text = leanText(drag.lean);
+          hint = "Tap to wake tilt · drag steers meanwhile";
         } else {
           kind = "";
           text = "—";
+          hint = "Tap to wake tilt · or drag the sky to lean";
         }
-        var key = kind + "|" + text;
+        var key = kind + "|" + text + "|" + hint;
         if (key === leanCache) return;
         leanCache = key;
         leanDot.className = kind;
         leanValText.textContent = text;
+        dragHint.textContent = hint;
       }
 
       /* ================= Flow ================= */
@@ -766,6 +968,7 @@
       function nextAttempt() {
         genTerrain();
         drag.down = false; drag.id = null; drag.lean = 0; drag.steering = false;
+        if (TiltInput.isLive()) TiltInput.calibrate(); // zero tilt to how it's being held now
         lander = newLander();
         particles = [];
         windPhase = Math.random() * 10;
@@ -800,6 +1003,38 @@
         if (audio.muted) setThrustSound(false);
       });
       document.getElementById("resultBtn").addEventListener("click", function () { initAudio(); resultAction(); });
+      /* Force refresh — reloads the page itself with a cache-busting
+         query param so the Charm WebView can't hand back a stale
+         cached build. Also best-effort clears Cache Storage first.
+         This is separate from Restart (resetBtn), which only
+         restarts the run in-page. */
+      document.getElementById("refreshBtn").addEventListener("click", function () {
+        var btn = this;
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.classList.add("spinning");
+        function doReload() {
+          try {
+            var url = new URL(window.location.href);
+            url.searchParams.set("_r", Date.now().toString());
+            window.location.replace(url.toString());
+          } catch (e) {
+            try { window.location.reload(); } catch (e2) {}
+          }
+        }
+        var done = false;
+        function go() { if (done) return; done = true; setTimeout(doReload, 60); }
+        if (window.caches && caches.keys) {
+          caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }).catch(function () {}).then(go);
+          setTimeout(go, 500); // don't wait forever on cache clearing
+        } else {
+          go();
+        }
+        // Last-resort fallback if the navigation above was blocked.
+        setTimeout(function () { try { window.location.reload(); } catch (e) {} }, 1500);
+      });
 
       function resultAction() {
         soundClick();
@@ -877,6 +1112,12 @@
       /* ================= Physics ================= */
       function step(dt) {
         timeMs += dt * 1000;
+        // One TiltInput read per frame: drives steering below when
+        // the tilt sensor is live, and its watchdog restarts a
+        // stalled feed. Runs in every state so the LEAN readout and
+        // the wake-tilt hint stay current on the start screen too.
+        tiltSample = TiltInput.read();
+        updateCamera(dt);
         if (shakeT > 0) { shakeT -= dt; if (shakeT <= 0) shake = 0; }
         stepParticles(dt);
         if (endTimer > 0) {
@@ -895,27 +1136,36 @@
           wind = Math.sin(timeMs / 2600 + windPhase) * 7 + Math.sin(timeMs / 900 + windPhase * 2) * 2.5;
         } else wind = 0;
 
-        // Steering: on-screen/keyboard rotation wins while held;
-        // otherwise drag steering leans the ship toward the drag
-        // target. Once the finger lifts, the drag target eases back
-        // to level and the ship eases upright with it.
+        // Steering: on-screen/keyboard rotation wins while held.
+        // Otherwise tilt drives the lean when the sensor is live
+        // (tiltSample.x in -1..1; right edge down = lean right, per
+        // the Android/W3C sign convention the probe run confirmed
+        // works on the Charm); drag steering is the fallback. Both
+        // write the same drag.lean target and the ship eases toward
+        // it. In drag mode, once the finger lifts the target eases
+        // back to level and the ship eases upright with it.
         if (keys.left || keys.right) {
           if (keys.left) l.angle -= ROT_SPEED * dt;
           if (keys.right) l.angle += ROT_SPEED * dt;
           drag.steering = false; drag.lean = 0;
-        } else if (drag.steering) {
-          if (!drag.down) {
+        } else {
+          if (tiltSample.source === "tilt") {
+            drag.steering = true;
+            drag.lean = tiltSample.x * DRAG_MAX_DEG;
+          } else if (drag.steering && !drag.down) {
             var backStep = 150 * dt; // degrees per second back toward level
             if (drag.lean > 0) drag.lean = Math.max(0, drag.lean - backStep);
             else if (drag.lean < 0) drag.lean = Math.min(0, drag.lean + backStep);
           }
-          var target = drag.lean * Math.PI / 180;
-          var diff = target - l.angle;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          var maxStep = ROT_SPEED * 1.8 * dt;
-          l.angle += Math.max(-maxStep, Math.min(maxStep, diff));
-          if (!drag.down && drag.lean === 0 && Math.abs(diff) < 0.02) drag.steering = false;
+          if (drag.steering) {
+            var target = drag.lean * Math.PI / 180;
+            var diff = target - l.angle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            var maxStep = ROT_SPEED * 1.8 * dt;
+            l.angle += Math.max(-maxStep, Math.min(maxStep, diff));
+            if (tiltSample.source !== "tilt" && !drag.down && drag.lean === 0 && Math.abs(diff) < 0.02) drag.steering = false;
+          }
         }
         // normalize angle to [-PI, PI]
         while (l.angle > Math.PI) l.angle -= Math.PI * 2;
@@ -1014,6 +1264,12 @@
         if (shake > 0) {
           ctx.translate((Math.random() * 2 - 1) * shake, (Math.random() * 2 - 1) * shake);
         }
+        // Landing camera: scale the world about the focus point.
+        // At zoom 1 this is the identity, so the full view is
+        // exactly what it was before the zoom existed.
+        ctx.translate(cam.fx, cam.fy);
+        ctx.scale(cam.zoom, cam.zoom);
+        ctx.translate(-cam.fx, -cam.fy);
 
         // stars
         for (var i = 0; i < stars.length; i++) {
@@ -1187,9 +1443,14 @@
       resize();
       updateHUDStatic();
       updateHUDLive();
-      // Drag steering needs no permission and no setup: the LEAN
-      // readout starts idle and lights up the moment the player
-      // drags on the sky.
+      // Tilt steering via the Generic Sensor API (Chief's TiltInput
+      // module, inlined above). The Charm WebView stays silent until
+      // the first touch, so the LAUNCH tap doubles as the sensor
+      // unlock (startBtn restart); while the sensor isn't live, the
+      // hint by the LEAN readout says "tap to wake tilt" and drag
+      // steering covers. No dragEl: the game's own canvas drag
+      // handlers above are the fallback.
+      TiltInput.init({ maxTiltDeg: 30, deadzoneDeg: 3, startBtn: document.getElementById("startBtn") });
       requestAnimationFrame(loop);
     </script>
   </body>

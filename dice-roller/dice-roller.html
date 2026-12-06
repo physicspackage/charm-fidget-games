@@ -17,10 +17,10 @@
   :root{ --bg:#0d1310; --surface:#18211c; --surface2:#1e2a23; --ink:#eef2ec; --muted:#9aaca0; --line:#2a3a30; }
 }
 *{box-sizing:border-box}
-html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;-webkit-tap-highlight-color:transparent;touch-action:manipulation;overscroll-behavior:none}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;-webkit-tap-highlight-color:transparent;touch-action:manipulation;overscroll-behavior:none;height:100%}
 button{touch-action:manipulation}
-.wrap{max-width:680px;margin:0 auto;padding:10px 14px 30px}
-.topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:2px 2px 10px}
+.wrap{max-width:680px;margin:0 auto;padding:8px 12px 10px;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:2px 2px 10px;flex-shrink:0}
 .topbar h1{font-family:Sora,system-ui,sans-serif;font-size:26px;line-height:1;margin:0;letter-spacing:-.03em;font-weight:800}
 .topbar h1 span{color:var(--felt2)}
 @media(prefers-color-scheme:dark){.topbar h1 span{color:#4ade80}}
@@ -31,7 +31,7 @@ button{touch-action:manipulation}
 .statpill span{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;white-space:nowrap}
 
 /* Felt tray — 3D table + total + ROLL all together, visible without scrolling */
-.tray{background:radial-gradient(120% 140% at 50% 0%, var(--felt2) 0%, var(--felt) 52%, var(--felt-dark) 100%);border-radius:24px;padding:14px 14px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12), inset 0 -18px 30px rgba(0,0,0,.25), 0 10px 24px rgba(0,0,0,.18);position:relative;overflow:hidden}
+.tray{background:radial-gradient(120% 140% at 50% 0%, var(--felt2) 0%, var(--felt) 52%, var(--felt-dark) 100%);border-radius:24px;padding:14px 14px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12), inset 0 -18px 30px rgba(0,0,0,.25), 0 10px 24px rgba(0,0,0,.18);position:relative;overflow:hidden;flex-shrink:0}
 .tray::before{content:"";position:absolute;inset:8px;border:1px dashed rgba(255,255,255,.18);border-radius:16px;pointer-events:none}
 .totalrow{display:flex;align-items:flex-end;justify-content:space-between;color:#fff;position:relative;z-index:2;padding:0 4px 2px;gap:12px}
 .total-label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;opacity:.85}
@@ -41,7 +41,7 @@ button{touch-action:manipulation}
 
 /* ---- Real 3D table (Three.js canvas) ---- */
 .stage-wrap{position:relative;z-index:1;margin-top:8px}
-#stage3d{height:330px;border-radius:14px;overflow:hidden;background:#12512f;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14), inset 0 -24px 40px rgba(0,0,0,.30)}
+#stage3d{height:clamp(200px,38dvh,330px);border-radius:14px;overflow:hidden;background:#12512f;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14), inset 0 -24px 40px rgba(0,0,0,.30)}
 #stage3d canvas{display:block;width:100%;height:100%}
 .stage-wrap.crit #stage3d{box-shadow:0 0 0 2px var(--gold), 0 0 26px rgba(232,169,28,.85), inset 0 0 0 1px rgba(255,255,255,.14)}
 .stage-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:rgba(255,255,255,.82);font-size:14px;line-height:1.5;padding:20px;pointer-events:none}
@@ -100,8 +100,45 @@ button{touch-action:manipulation}
 .hist-item .total{font-family:Sora,sans-serif;font-weight:800;font-size:20px;white-space:nowrap}
 .hist-empty{color:var(--muted);font-size:13px;text-align:center;padding:14px;border:1px dashed var(--line);border-radius:14px;background:var(--surface)}
 .hint{font-size:12.5px;color:var(--muted);text-align:center;line-height:1.6;margin-top:14px;padding:0 10px}
+.below{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:6px}
+.options-bar{flex-shrink:0;width:100%;margin-top:10px;min-height:50px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;font-family:inherit;text-align:left}
+.options-bar:active{transform:scale(.99)}
+.options-bar-label{font-weight:800;font-size:15px}
+.options-bar-config{margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap}
+.options-bar-chev{font-size:16px;color:var(--muted);transition:transform .18s ease}
+.options-bar.open .options-bar-chev{transform:rotate(180deg)}
+#optionsPanel>.card:first-child{margin-top:10px}
+/* Options open: fold the table away so the panel gets real room. On a short
+   screen (the Charm is ~480px tall) the tray + bars leave the scroll area
+   below them almost no height, so an expanded panel would be clipped into
+   an invisible sliver and look like the tap did nothing. */
+.wrap.options-open .stage-wrap{display:none}
+.wrap.options-open .tap-hint{display:none}
+.wrap.options-open .tray-foot{display:none}
+@media (max-height:640px){
+  .wrap{padding:6px 10px 8px}
+  .topbar{padding-bottom:6px}
+  .topbar h1{font-size:20px}
+  .sub{display:none}
+  .statpill{padding:5px 9px;min-width:56px}
+  .statpill b{font-size:13px}
+  .tray{padding:10px 10px 9px;border-radius:20px}
+  .total-num{font-size:34px}
+  .total-label{font-size:10px}
+  .formula{font-size:12px;padding:5px 8px}
+  #stage3d{height:clamp(148px,30dvh,210px)}
+  .roll-btn{min-height:52px;border-radius:14px}
+  .roll-word{font-size:22px}
+  .roll-config{font-size:11.5px}
+  .tap-hint{font-size:11.5px;padding-top:6px}
+  .tray-foot{font-size:11px;padding-top:5px}
+  .tray-foot #trayHint{display:none}
+  .tray-foot .toggles{margin-left:0}
+  .tray-foot button{min-height:32px;padding:5px 10px;font-size:11.5px}
+  .options-bar{min-height:46px;margin-top:8px;padding:8px 12px}
+}
 @media(max-width:420px){
-  #stage3d{height:300px}
+  #stage3d{height:min(300px,34dvh)}
   .total-num{font-size:42px}.topbar h1{font-size:23px}.roll-word{font-size:26px}
   .roll-btn{min-height:62px;gap:8px}
 }
@@ -130,7 +167,7 @@ button{touch-action:manipulation}
     </div>
     <div class="stage-wrap" id="stageWrap">
       <div id="stage3d" role="img" aria-label="3D dice table. Dice tumble here when rolled."></div>
-      <div class="stage-empty" id="stageEmpty"><strong>Your dice are ready</strong><span>Choose how many and what kind below, then hit ROLL.</span></div>
+      <div class="stage-empty" id="stageEmpty"><strong>Your dice are ready</strong><span>Open “Dice options” below to pick how many and what kind, then hit ROLL.</span></div>
       <div class="crit-badge" id="critBadge">Crit!</div>
     </div>
     <div class="roll-wrap">
@@ -149,6 +186,14 @@ button{touch-action:manipulation}
     </div>
   </section>
 
+  <button class="options-bar" id="optionsToggle" type="button" aria-expanded="false" aria-controls="optionsPanel">
+    <span class="options-bar-label">⚙️ Dice options</span>
+    <span class="options-bar-config" id="optionsSummary">2 × d6</span>
+    <span class="options-bar-chev" aria-hidden="true">▾</span>
+  </button>
+
+  <div class="below" id="belowScroll">
+  <div id="optionsPanel" hidden>
   <section class="card">
     <div class="label"><span>How many dice?</span><output id="countOut">2 dice</output></div>
     <div class="stepper">
@@ -192,6 +237,7 @@ button{touch-action:manipulation}
     <button id="addDieBtn">+ Add a die</button>
     <button id="clearBtn">Clear tray</button>
   </div>
+  </div>
 
   <section class="card" style="padding:14px">
     <div class="history-head"><h2>Recent rolls</h2><button id="clearHist">Clear history</button></div>
@@ -199,6 +245,7 @@ button{touch-action:manipulation}
   </section>
 
   <p class="hint">Every die is a real 3D solid — tetrahedron, cube, octahedron, ten-sided trapezohedron, dodecahedron, icosahedron — thrown with real physics, so it bounces, collides, and settles on the felt. The number on the face that lands up is your roll. Rolling max on every die is a <strong>crit</strong> (gold glow). Tap any single die on the table to re-roll just that one.</p>
+  </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -249,6 +296,7 @@ button{touch-action:manipulation}
   var statRolls = document.getElementById('statRolls');
   var statAvg = document.getElementById('statAvg');
   var soundBtn = document.getElementById('soundBtn');
+  var optionsSummary = document.getElementById('optionsSummary');
   var hapticsBtn = document.getElementById('hapticsBtn');
 
   if(!hasVibrate){
@@ -326,6 +374,7 @@ button{touch-action:manipulation}
     sidesOut.textContent = 'd' + sides + (name ? ' — ' + name : '');
     formulaEl.textContent = count + ' × d' + sides;
     rollConfig.textContent = count + ' × d' + sides + '  —  tap to roll';
+    if(optionsSummary) optionsSummary.textContent = count + ' × d' + sides;
     document.querySelectorAll('#countQuick .chip').forEach(function(c){ c.classList.toggle('active', parseInt(c.dataset.count,10)===count); });
     document.querySelectorAll('#sidesGrid .side-btn').forEach(function(b){
       b.classList.toggle('active', parseInt(b.dataset.sides,10)===sides);
@@ -385,7 +434,7 @@ button{touch-action:manipulation}
     12: ['#e08a12','#ffffff'],
     20: ['#0f766e','#ffffff']
   };
-  var RADII = {4:0.88, 8:0.74, 10:0.62, 12:0.68, 20:0.70};
+  var RADII = {4:1.07, 8:0.90, 10:0.76, 12:0.83, 20:0.85};
   var D6_FACES = [ // [normal, value] — opposites sum to 7
     [[1,0,0],3],[[-1,0,0],4],[[0,1,0],1],[[0,-1,0],6],[[0,0,1],2],[[0,0,-1],5]
   ];
@@ -396,6 +445,7 @@ button{touch-action:manipulation}
   var dieCache = {};           // type -> {geometry, materials, shape, data}
   var ARENA = {hw: 3.6, hd: 2.5};
   var pending = false, pendingSince = 0, stillTime = 0, lastTick = 0;
+  var settling = false, settleStart = 0, settleDuration = 200, settleAnims = [];
   var raycaster = null, pointerV = null;
 
   function vKey(p){ return p.x.toFixed(3)+','+p.y.toFixed(3)+','+p.z.toFixed(3); }
@@ -550,12 +600,12 @@ button{touch-action:manipulation}
     if(dieCache[type]) return dieCache[type];
     var assets;
     if(type === 6){
-      var geo6 = new THREE.BoxGeometry(1.05, 1.05, 1.05);
+      var geo6 = new THREE.BoxGeometry(1.28, 1.28, 1.28);
       var mats6 = D6_FACES.map(function(f){
         return new THREE.MeshStandardMaterial({map: pipTexture(f[1]), roughness: 0.32, metalness: 0.04});
       });
       // BoxGeometry material order is [+x,-x,+y,-y,+z,-z] — matches D6_FACES
-      var shape6 = new CANNON.Box(new CANNON.Vec3(0.525, 0.525, 0.525));
+      var shape6 = new CANNON.Box(new CANNON.Vec3(0.64, 0.64, 0.64));
       assets = {geometry: geo6, materials: mats6, shape: shape6, data: null};
     } else {
       var data = buildDieData(type);
@@ -685,9 +735,116 @@ button{touch-action:manipulation}
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     var f = camera.aspect >= 1.8 ? 1 : Math.min(1.8, 1.9 / camera.aspect);
-    camera.position.set(0, 7.4 * f, 5.6 * f);
+    camera.position.set(0, 6.6 * f, 5.0 * f);
     camera.lookAt(0, -0.2, 0);
     camera.updateProjectionMatrix();
+  }
+
+  /* --- flat-settle helpers: no die may finish on a corner or edge --- */
+  function dieFlatInfo(d){
+    // Returns { localNormal, target (THREE.Vector3), dot, threeQ }
+    // For d4 the BOTTOM face must be flat (its opposite vertex points up);
+    // for every other die the TOP face must be flat.
+    var q = d.body.quaternion;
+    var tq = new THREE.Quaternion(q.x, q.y, q.z, q.w);
+    var i, best = -Infinity, bestNormal = null;
+    if(d.type === 4 && d.data){
+      var down = new THREE.Vector3(0,-1,0);
+      for(i=0;i<d.data.faces.length;i++){
+        var fn = d.data.faces[i].normal;
+        var wn = fn.clone().applyQuaternion(tq);
+        var dotDown = wn.dot(down);
+        if(dotDown > best){ best = dotDown; bestNormal = fn.clone(); }
+      }
+      return {localNormal: bestNormal, target: down, dot: best, threeQ: tq};
+    }
+    if(d.type === 6){
+      var up6 = new THREE.Vector3(0,1,0);
+      D6_FACES.forEach(function(f){
+        var n = new THREE.Vector3(f[0][0], f[0][1], f[0][2]);
+        var w = n.clone().applyQuaternion(tq);
+        if(w.y > best){ best = w.y; bestNormal = n; }
+      });
+      return {localNormal: bestNormal, target: up6, dot: best, threeQ: tq};
+    }
+    if(d.data){
+      var up = new THREE.Vector3(0,1,0);
+      d.data.faces.forEach(function(face){
+        var w2 = face.normal.clone().applyQuaternion(tq);
+        if(w2.y > best){ best = w2.y; bestNormal = face.normal.clone(); }
+      });
+      return {localNormal: bestNormal, target: up, dot: best, threeQ: tq};
+    }
+    return {localNormal: new THREE.Vector3(0,1,0), target: new THREE.Vector3(0,1,0), dot: 1, threeQ: tq};
+  }
+  function computeFlatPose(d){
+    var info = dieFlatInfo(d);
+    var curWorld = info.localNormal.clone().applyQuaternion(info.threeQ);
+    // Shortest-arc rotation that brings that face exactly flat
+    var rot = new THREE.Quaternion().setFromUnitVectors(curWorld, info.target);
+    var targetQ = new THREE.Quaternion().multiplyQuaternions(rot, info.threeQ);
+    targetQ.normalize();
+    // Resting height: lowest vertex in the flat pose sits exactly on y=0
+    var verts = [];
+    if(d.type === 6){
+      var s = 0.64;
+      for(var xi=-1; xi<=1; xi+=2) for(var yi=-1; yi<=1; yi+=2) for(var zi=-1; zi<=1; zi+=2)
+        verts.push(new THREE.Vector3(xi*s, yi*s, zi*s));
+    } else if(d.data){
+      verts = d.data.allVerts;
+    }
+    var minY = Infinity;
+    verts.forEach(function(p){
+      var wp = p.clone().applyQuaternion(targetQ);
+      if(wp.y < minY) minY = wp.y;
+    });
+    var targetY = isFinite(minY) ? -minY + 0.002 : d.body.position.y;
+    var tiltDeg = Math.acos(Math.max(-1, Math.min(1, info.dot))) * 180 / Math.PI;
+    return {quaternion: targetQ, y: targetY, tiltDeg: tiltDeg, dot: info.dot};
+  }
+  function beginSettle(){
+    if(!pending) return;
+    pending = false;
+    settleAnims = [];
+    var needsSnap = false;
+    var maxTilt = 0;
+    dice.forEach(function(d){
+      var pose = computeFlatPose(d);
+      var fromQ = new THREE.Quaternion(d.body.quaternion.x, d.body.quaternion.y, d.body.quaternion.z, d.body.quaternion.w);
+      var fromY = d.body.position.y;
+      if(d.body.wakeUp) d.body.wakeUp();
+      d.body.velocity.set(0,0,0);
+      d.body.angularVelocity.set(0,0,0);
+      if(pose.tiltDeg > maxTilt) maxTilt = pose.tiltDeg;
+      if(pose.tiltDeg > 0.6 || Math.abs(pose.y - fromY) > 0.004) needsSnap = true;
+      settleAnims.push({die: d, fromQ: fromQ, toQ: pose.quaternion, fromY: fromY, toY: pose.y});
+    });
+    if(!needsSnap){
+      settleAnims = [];
+      finalizeRoll();
+      return;
+    }
+    settling = true;
+    settleStart = performance.now();
+    // Duration scales a touch with the worst tilt so big tips don't look rushed.
+    // Physics is paused while settling (tick skips world.step), so the
+    // slerp below is the only motion — a short, eased tip onto the face.
+    settleDuration = Math.max(160, Math.min(320, 140 + maxTilt * 4));
+  }
+  function finishSettle(){
+    settling = false;
+    settleAnims.forEach(function(a){
+      var d = a.die;
+      d.body.quaternion.set(a.toQ.x, a.toQ.y, a.toQ.z, a.toQ.w);
+      d.body.position.y = a.toY;
+      d.body.velocity.set(0,0,0);
+      d.body.angularVelocity.set(0,0,0);
+      if(d.body.aabbNeedsUpdate !== undefined) d.body.aabbNeedsUpdate = true;
+      d.mesh.position.copy(d.body.position);
+      d.mesh.quaternion.copy(d.body.quaternion);
+    });
+    settleAnims = [];
+    finalizeRoll();
   }
 
   function tick(now){
@@ -695,27 +852,65 @@ button{touch-action:manipulation}
     var dt = Math.min(0.05, (now - lastTick) / 1000 || 0.016);
     lastTick = now;
     if(dice.length){
-      world.step(1/60, dt, 3);
-      dice.forEach(function(d){
-        d.mesh.position.copy(d.body.position);
-        d.mesh.quaternion.copy(d.body.quaternion);
-      });
-      if(pending){
-        // Felt grip: once a die is down to a slow creep, bleed off the last
-        // of its roll so round dice (d12/d20) settle instead of wandering.
+      if(settling){
+        var t = Math.min(1, (now - settleStart) / settleDuration);
+        // ease-out cubic — quick tip, gentle landing
+        var e = 1 - Math.pow(1 - t, 3);
+        settleAnims.forEach(function(a){
+          var q = a.fromQ.clone();
+          q.slerp(a.toQ, e);
+          a.die.body.quaternion.set(q.x, q.y, q.z, q.w);
+          a.die.body.position.y = a.fromY + (a.toY - a.fromY) * e;
+          a.die.mesh.position.copy(a.die.body.position);
+          a.die.mesh.quaternion.copy(a.die.body.quaternion);
+        });
+        if(t >= 1) finishSettle();
+      } else {
+        world.step(1/60, dt, 3);
         dice.forEach(function(d){
-          var b = d.body;
-          if(b.sleepState !== 2 && b.velocity.length() < 1.0 && b.angularVelocity.length() < 2.5){
-            b.angularVelocity.scale(0.88, b.angularVelocity);
-            b.velocity.scale(0.94, b.velocity);
-          }
+          d.mesh.position.copy(d.body.position);
+          d.mesh.quaternion.copy(d.body.quaternion);
         });
-        var allStill = dice.every(function(d){
-          return d.body.sleepState === 2 ||
-            (d.body.velocity.length() < 0.09 && d.body.angularVelocity.length() < 0.09);
-        });
-        stillTime = allStill ? stillTime + dt : 0;
-        if(stillTime > 0.45 || now - pendingSince > 5000) finalizeRoll();
+        if(pending){
+          // Felt grip + anti-corner nudge: once a die is down to a slow
+          // creep, bleed off its roll AND tip it toward its nearest flat
+          // face so it cannot balance on a corner/edge and freeze there.
+          dice.forEach(function(d){
+            var b = d.body;
+            if(b.sleepState === 2){
+              // Asleep but not flat? Don't let it stay on a corner —
+              // treat it as ready to settle (beginSettle will snap it).
+              var infS = dieFlatInfo(d);
+              if(infS.dot < 0.999) { /* still counts as still; settle will fix */ }
+              return;
+            }
+            if(b.velocity.length() < 1.0 && b.angularVelocity.length() < 2.5){
+              b.angularVelocity.scale(0.88, b.angularVelocity);
+              b.velocity.scale(0.94, b.velocity);
+              // Tip-over torque toward flat when slow and noticeably tilted
+              var inf = dieFlatInfo(d);
+              if(inf.dot < 0.985 && b.velocity.length() < 0.6){
+                var curW = inf.localNormal.clone().applyQuaternion(inf.threeQ);
+                var axis = new THREE.Vector3().crossVectors(curW, inf.target);
+                if(axis.lengthSq() > 1e-6){
+                  axis.normalize();
+                  var strength = 3.2 * (1 - inf.dot) + 0.6;
+                  b.angularVelocity.x += axis.x * strength * dt * 8;
+                  b.angularVelocity.y += axis.y * strength * dt * 8;
+                  b.angularVelocity.z += axis.z * strength * dt * 8;
+                  // Small downward settle so the tipping face can catch
+                  if(b.position.y > 0) b.velocity.y -= 0.4 * dt * 8;
+                }
+              }
+            }
+          });
+          var allStill = dice.every(function(d){
+            return d.body.sleepState === 2 ||
+              (d.body.velocity.length() < 0.09 && d.body.angularVelocity.length() < 0.09);
+          });
+          stillTime = allStill ? stillTime + dt : 0;
+          if(stillTime > 0.45 || now - pendingSince > 5000) beginSettle();
+        }
       }
     }
     renderer.render(scene, camera);
@@ -767,8 +962,8 @@ button{touch-action:manipulation}
     mesh.userData.isDie = true;
     var body = new CANNON.Body({
       mass: 1, shape: assets.shape, material: dicePhysMat,
-      allowSleep: true, sleepSpeedLimit: 0.5, sleepTimeLimit: 0.3,
-      linearDamping: 0.08, angularDamping: 0.2
+      allowSleep: true, sleepSpeedLimit: 0.4, sleepTimeLimit: 0.35,
+      linearDamping: 0.08, angularDamping: 0.28
     });
     body.position.set(0, -5, 0); // parked under the table until tossed
     var d = {type: type, mesh: mesh, body: body, data: assets.data};
@@ -785,6 +980,10 @@ button{touch-action:manipulation}
     dice.forEach(removeDie);
     dice = [];
     pending = false;
+    settling = false;
+    settleAnims = [];
+    rolling = false;
+    rollBtn.disabled = false;
     stageEmpty.style.display = 'flex';
   }
   function syncDice(){
@@ -814,11 +1013,17 @@ button{touch-action:manipulation}
     rollBtn.disabled = true;
   }
   function finalizeRoll(){
-    if(!pending) return;
+    // Called via beginSettle()/finishSettle() once dice are flat.
+    // `rolling` stays true for the whole throw + settle, so it is the guard.
+    if(!rolling) return;
     pending = false;
+    settling = false;
+    settleAnims = [];
     dice.forEach(function(d){
       d.body.velocity.set(0,0,0);
       d.body.angularVelocity.set(0,0,0);
+      // Put the body to sleep in its flat pose so it doesn't drift
+      if(d.body.sleep) d.body.sleep();
     });
     results = dice.map(readValue);
     var crit = results.length > 1 && results.every(function(v){ return v === sides; });
@@ -923,6 +1128,27 @@ button{touch-action:manipulation}
     hapticsBtn.setAttribute('aria-pressed', hapticsOn?'true':'false');
     if(hapticsOn) buzz([20,40,20]);
   });
+
+  var optionsToggle = document.getElementById('optionsToggle');
+  var optionsPanel = document.getElementById('optionsPanel');
+  var belowScroll = document.getElementById('belowScroll');
+  var wrapEl = document.querySelector('.wrap');
+  if(optionsToggle && optionsPanel){
+    optionsToggle.addEventListener('click', function(){
+      var open = optionsPanel.hasAttribute('hidden');
+      if(open){ optionsPanel.removeAttribute('hidden'); } else { optionsPanel.setAttribute('hidden',''); }
+      optionsToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      optionsToggle.classList.toggle('open', open);
+      // Folding the table away (see .wrap.options-open CSS) is what gives
+      // the panel visible room on short screens; without it the panel
+      // expands inside a near-zero-height scroll strip and looks dead.
+      if(wrapEl) wrapEl.classList.toggle('options-open', open);
+      buzzTap();
+      if(open && belowScroll) belowScroll.scrollTop = 0;
+      // Table just came back — refit the canvas to its restored size.
+      if(!open) fitStage();
+    });
+  }
 
   document.addEventListener('keydown', function(e){
     if(e.target && (e.target.tagName==='INPUT' || e.target.tagName==='TEXTAREA')) return;
