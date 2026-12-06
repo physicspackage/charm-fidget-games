@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Tornado Fidget</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        overflow: hidden;
+        font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+        background: #10141c;
+        color: #eef2f7;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #scene {
+        position: fixed;
+        inset: 0;
+        display: block;
+        touch-action: none;
+        cursor: grab;
+      }
+      #scene.grabbing { cursor: grabbing; }
+      .chip {
+        position: fixed;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.45rem 0.8rem;
+        border-radius: 999px;
+        background: rgba(10, 14, 22, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        backdrop-filter: blur(6px);
+        font-size: 0.85rem;
+        letter-spacing: 0.02em;
+        pointer-events: none;
+      }
+      .chip .dot {
+        width: 0.55rem; height: 0.55rem; border-radius: 50%;
+        background: #ffd23e;
+        box-shadow: 0 0 8px rgba(255, 210, 62, 0.9);
+      }
+      #windChip { top: max(0.75rem, env(safe-area-inset-top)); left: 0.75rem; }
+      #windChip b { font-variant-numeric: tabular-nums; font-weight: 700; }
+      #efTag { color: #ffd23e; font-weight: 700; }
+      .hint {
+        position: fixed;
+        z-index: 3;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: max(0.9rem, env(safe-area-inset-bottom));
+        padding: 0.45rem 0.9rem;
+        border-radius: 999px;
+        background: rgba(10, 14, 22, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        font-size: 0.82rem;
+        white-space: nowrap;
+        pointer-events: none;
+        color: rgba(238, 242, 247, 0.92);
+      }
+      #shakeBtn {
+        position: fixed;
+        z-index: 4;
+        right: 0.75rem;
+        bottom: max(0.75rem, env(safe-area-inset-bottom));
+        min-height: 44px;
+        padding: 0.6rem 1.1rem;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        background: rgba(255, 210, 62, 0.92);
+        color: #221a02;
+        font: inherit;
+        font-weight: 700;
+        font-size: 0.95rem;
+        cursor: pointer;
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+      }
+      #shakeBtn:active { transform: scale(0.96); }
+      @media (prefers-color-scheme: light) {
+        body { background: #39424f; }
+        .chip, .hint { background: rgba(20, 26, 36, 0.5); }
+      }
+      @media (max-width: 560px) {
+        .hint { font-size: 0.76rem; max-width: calc(100vw - 9.5rem); white-space: normal; text-align: center; left: 0.75rem; transform: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Top-down view into a tornado. Drag the debris flying in the winds, or shake to stir the storm."></canvas>
+
+    <div class="chip" id="windChip" aria-live="off">
+      <span class="dot"></span>
+      <span>Winds <b id="windMph">112</b> mph</span>
+      <span id="efTag">EF2</span>
+    </div>
+
+    <p class="hint">Catch the debris and fling it &middot; shake the charm to stir the storm</p>
+    <button id="shakeBtn" type="button">Shake it</button>
+
+    <script>
+      "use strict";
+
+      var canvas = document.getElementById("scene");
+      var ctx = canvas.getContext("2d");
+      var windMphEl = document.getElementById("windMph");
+      var efTagEl = document.getElementById("efTag");
+      var shakeBtn = document.getElementById("shakeBtn");
+
+      var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var darkScheme = window.matchMedia("(prefers-color-scheme: dark)");
+      var isDark = darkScheme.matches;
+      if (darkScheme.addEventListener) {
+        darkScheme.addEventListener("change", function (e) { isDark = e.matches; });
+      }
+
+      var W = 0, H = 0, CX = 0, CY = 0, R = 100, DPR = 1;
+
+      function resize() {
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth;
+        H = window.innerHeight;
+        canvas.width = Math.round(W * DPR);
+        canvas.height = Math.round(H * DPR);
+        canvas.style.width = W + "px";
+        canvas.style.height = H + "px";
+        CX = W / 2;
+        CY = H / 2;
+        R = Math.min(W, H) * 0.46;
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      function rand(a, b) { return a + Math.random() * (b - a); }
+      function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+      /* ---------- storm state ---------- */
+      var gust = 0;            // 0..~1.6, spikes on shake, decays away
+      var spinBoost = 0;       // extra rotation from swirling a finger on empty sky
+      var globalAngle = 0;     // rotation of the spiral bands
+
+      function speedFactor() {
+        var s = 1 + gust * 1.7 + spinBoost;
+        return reducedMotion ? s * 0.45 : s;
+      }
+      // Angular speed (rad/s) at normalized radius rn: calm eye in the
+      // middle, strongest winds at the outer edge of the circulation.
+      function omegaAt(rn) {
+        return -(0.12 + 1.5 * Math.pow(clamp(rn, 0, 1.15), 1.6)) * speedFactor();
+      }
+
+      function triggerGust(strength) {
+        gust = Math.min(1.8, gust + strength);
+        for (var i = 0; i < debris.length; i++) {
+          var d = debris[i];
+          if (d.state === "held") continue;
+          d.angBoost += rand(-1, 1) * 2.4 * strength;
+          d.radBoost += rand(-0.25, 0.55) * strength;
+          d.flipSpeed += rand(1, 3) * strength;
+        }
+        spawnLightning(true);
+      }
+
+      /* ---------- scud / dust streaks ---------- */
+      var scud = [];
+      (function buildScud() {
+        for (var i = 0; i < 130; i++) {
+          scud.push({
+            rn: 0.06 + Math.pow(Math.random(), 0.7) * 1.25,
+            a: rand(0, Math.PI * 2),
+            len: rand(0.05, 0.3),
+            w: rand(1.5, 6.5),
+            alpha: rand(0.04, 0.2)
+          });
+        }
+      })();
+
+      /* ---------- debris ---------- */
+      var DEBRIS_TYPES = ["car", "tree", "house", "trampoline", "cow", "barn", "car", "tree", "house", "cow"];
+      var debris = [];
+
+      function makeDebris(type) {
+        return {
+          type: type,
+          rn: rand(0.15, 0.9),
+          a: rand(0, Math.PI * 2),
+          state: "rising",              // rising -> falling -> rising ...
+          riseRate: rand(0.025, 0.06),
+          spin: rand(0, Math.PI * 2),
+          spinSpeed: rand(0.6, 2.2) * (Math.random() < 0.5 ? -1 : 1),
+          flip: rand(0, Math.PI * 2),
+          flipSpeed: rand(0.8, 2.4),
+          size: rand(30, 46) * (type === "house" || type === "barn" ? 1.15 : 1),
+          angBoost: 0,
+          radBoost: 0,
+          hx: 0, hy: 0,                 // held position (px)
+          wob: rand(0, Math.PI * 2)
+        };
+      }
+      (function buildDebris() {
+        for (var i = 0; i < DEBRIS_TYPES.length; i++) debris.push(makeDebris(DEBRIS_TYPES[i]));
+        debris.push(makeDebris("trampoline"));
+        debris.push(makeDebris("car"));
+        debris.push(makeDebris("tree"));
+      })();
+
+      function debrisPos(d) {
+        if (d.state === "held") return { x: d.hx, y: d.hy };
+        var wobR = Math.sin(d.wob) * 0.012;
+        var rr = (d.rn + wobR) * R;
+        return { x: CX + Math.cos(d.a) * rr, y: CY + Math.sin(d.a) * rr };
+      }
+      function debrisScale(d) {
+        if (d.state === "held") return 1.15;
+        if (d.state === "falling") return 0.4 + 0.6 * clamp(d.rn / 0.97, 0, 1);
+        return 0.7 + 0.4 * d.rn;   // bigger near the top (outer edge)
+      }
+
+      function updateDebris(d, dt) {
+        d.wob += dt * 1.7;
+        d.flip += d.flipSpeed * dt;
+        d.spin += d.spinSpeed * dt * (d.state === "falling" ? 2.2 : 1);
+        if (d.state === "held") return;
+
+        d.a += (omegaAt(d.rn) + d.angBoost) * dt;
+        d.angBoost *= Math.pow(0.25, dt);
+        d.radBoost *= Math.pow(0.2, dt);
+
+        if (d.state === "rising") {
+          d.rn += (d.riseRate + d.radBoost) * dt;
+          if (d.rn >= 0.97) { d.rn = 0.97; d.state = "falling"; }
+        } else { // falling: drops out of the top of the funnel back toward the eye
+          d.rn -= (0.5 - d.radBoost) * dt;
+          d.a += omegaAt(d.rn) * dt * 0.6; // spirals inward as it falls
+          if (d.rn <= 0.13) {
+            d.rn = 0.13;
+            d.state = "rising";          // picked back up at the bottom
+            d.riseRate = rand(0.025, 0.06);
+          }
+        }
+        d.rn = clamp(d.rn, 0.05, 1.05);
+      }
+
+      /* ---------- debris shapes (drawn top-down-ish, tumbling) ---------- */
+      function drawCar(s) {
+        ctx.fillStyle = "#3f3a38";
+        ctx.beginPath(); ctx.roundRect(-s * 0.52, -s * 0.3, s * 0.16, s * 0.2, 3); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(-s * 0.52, s * 0.12, s * 0.16, s * 0.2, 3); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(s * 0.36, -s * 0.3, s * 0.16, s * 0.2, 3); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(s * 0.36, s * 0.12, s * 0.16, s * 0.2, 3); ctx.fill();
+        ctx.fillStyle = "#c8402e";
+        ctx.beginPath(); ctx.roundRect(-s * 0.55, -s * 0.26, s * 1.1, s * 0.52, s * 0.14); ctx.fill();
+        ctx.fillStyle = "#7fb3c8";
+        ctx.beginPath(); ctx.roundRect(-s * 0.08, -s * 0.2, s * 0.2, s * 0.4, 3); ctx.fill();
+        ctx.fillStyle = "#a8cede";
+        ctx.beginPath(); ctx.roundRect(-s * 0.34, -s * 0.2, s * 0.16, s * 0.4, 3); ctx.fill();
+        ctx.fillStyle = "#f5d76e";
+        ctx.fillRect(s * 0.5, -s * 0.2, s * 0.05, s * 0.1);
+        ctx.fillRect(s * 0.5, s * 0.1, s * 0.05, s * 0.1);
+      }
+      function drawTree(s) {
+        ctx.fillStyle = "#5a4632";
+        ctx.beginPath(); ctx.arc(0, 0, s * 0.1, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#2e6b34";
+        ctx.beginPath(); ctx.arc(0, 0, s * 0.46, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#3c8a44";
+        ctx.beginPath(); ctx.arc(-s * 0.14, -s * 0.1, s * 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(s * 0.16, s * 0.14, s * 0.26, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#57a85e";
+        ctx.beginPath(); ctx.arc(s * 0.05, -s * 0.16, s * 0.16, 0, Math.PI * 2); ctx.fill();
+      }
+      function drawHouse(s) {
+        ctx.fillStyle = "#8a5a34";
+        ctx.beginPath(); ctx.roundRect(-s * 0.42, -s * 0.34, s * 0.84, s * 0.68, 3); ctx.fill();
+        ctx.fillStyle = "#6e4525";
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.48, 0); ctx.lineTo(0, -s * 0.52); ctx.lineTo(s * 0.48, 0);
+        ctx.lineTo(s * 0.3, 0); ctx.lineTo(0, -s * 0.34); ctx.lineTo(-s * 0.3, 0);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#e8ddc8";
+        ctx.fillRect(-s * 0.07, s * 0.05, s * 0.14, s * 0.24);
+        ctx.fillStyle = "#ffd23e";
+        ctx.fillRect(-s * 0.3, s * 0.08, s * 0.12, s * 0.12);
+        ctx.fillRect(s * 0.18, s * 0.08, s * 0.12, s * 0.12);
+      }
+      function drawTrampoline(s) {
+        ctx.strokeStyle = "#9aa3ad";
+        ctx.lineWidth = s * 0.07;
+        ctx.beginPath(); ctx.arc(0, 0, s * 0.44, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#23272e";
+        ctx.beginPath(); ctx.arc(0, 0, s * 0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#31517d";
+        ctx.lineWidth = s * 0.09;
+        ctx.beginPath(); ctx.arc(0, 0, s * 0.33, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#2e2e2e";
+        ctx.beginPath(); ctx.arc(0, 0, s * 0.12, 0, Math.PI * 2); ctx.fill();
+      }
+      function drawCow(s) {
+        ctx.fillStyle = "#f2ede4";
+        ctx.beginPath(); ctx.ellipse(0, 0, s * 0.5, s * 0.32, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#2b2b2b";
+        ctx.beginPath(); ctx.ellipse(-s * 0.18, -s * 0.08, s * 0.16, s * 0.12, 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(s * 0.14, s * 0.12, s * 0.13, s * 0.1, -0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#f2ede4";
+        ctx.beginPath(); ctx.arc(s * 0.52, 0, s * 0.17, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#d9a0a8";
+        ctx.beginPath(); ctx.arc(s * 0.6, 0, s * 0.08, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#2b2b2b";
+        ctx.beginPath(); ctx.arc(s * 0.5, -s * 0.06, s * 0.03, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(s * 0.5, s * 0.06, s * 0.03, 0, Math.PI * 2); ctx.fill();
+      }
+      function drawBarn(s) {
+        ctx.fillStyle = "#a02c22";
+        ctx.beginPath(); ctx.roundRect(-s * 0.44, -s * 0.36, s * 0.88, s * 0.72, 3); ctx.fill();
+        ctx.fillStyle = "#7e1f18";
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.5, -s * 0.2); ctx.lineTo(0, -s * 0.54); ctx.lineTo(s * 0.5, -s * 0.2);
+        ctx.lineTo(s * 0.34, -s * 0.2); ctx.lineTo(0, -s * 0.4); ctx.lineTo(-s * 0.34, -s * 0.2);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "#f2ede4";
+        ctx.lineWidth = s * 0.045;
+        ctx.strokeRect(-s * 0.14, -s * 0.02, s * 0.28, s * 0.34);
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.14, -s * 0.02); ctx.lineTo(s * 0.14, s * 0.32);
+        ctx.moveTo(s * 0.14, -s * 0.02); ctx.lineTo(-s * 0.14, s * 0.32);
+        ctx.stroke();
+      }
+      var DRAWERS = { car: drawCar, tree: drawTree, house: drawHouse, trampoline: drawTrampoline, cow: drawCow, barn: drawBarn };
+
+      function drawDebris(d) {
+        var p = debrisPos(d);
+        var sc = debrisScale(d);
+        var s = d.size * sc;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(d.spin);
+        var flipY = Math.cos(d.flip);
+        ctx.scale(1, clamp(Math.abs(flipY), 0.22, 1));
+        if (d.state === "falling") ctx.globalAlpha = 0.55 + 0.45 * clamp(d.rn / 0.97, 0, 1);
+        ctx.shadowColor = "rgba(0,0,0,0.45)";
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 3;
+        DRAWERS[d.type](s);
+        ctx.restore();
+        if (d.state === "held") {
+          ctx.save();
+          ctx.strokeStyle = "rgba(255, 210, 62, 0.95)";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(p.x, p.y, s * 0.78, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      /* ---------- lightning ---------- */
+      var bolts = [];
+      var nextStrikeIn = rand(2.5, 6);
+      var flash = 0;
+
+      function makeBoltPoints() {
+        var a0 = rand(0, Math.PI * 2);
+        var pts = [];
+        var steps = 9;
+        var r0 = R * rand(0.1, 0.3);
+        var r1 = R * rand(0.95, 1.2);
+        var drift = rand(-0.5, 0.5);
+        for (var i = 0; i <= steps; i++) {
+          var t = i / steps;
+          var rr = r0 + (r1 - r0) * t;
+          var aa = a0 + drift * t + (i > 0 && i < steps ? rand(-0.09, 0.09) : 0);
+          pts.push({ x: CX + Math.cos(aa) * rr, y: CY + Math.sin(aa) * rr });
+        }
+        return pts;
+      }
+      function spawnLightning(fromGust) {
+        var n = fromGust ? 2 : 1;
+        for (var i = 0; i < n; i++) {
+          bolts.push({ pts: makeBoltPoints(), life: rand(0.18, 0.3), maxLife: 0.3 });
+        }
+        flash = Math.min(0.55, flash + (fromGust ? 0.4 : 0.3));
+      }
+
+      function drawBolt(b) {
+        var flicker = 0.35 + Math.random() * 0.65;
+        var alpha = clamp(b.life / b.maxLife, 0, 1) * flicker;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "rgba(150, 170, 255," + (alpha * 0.5) + ")";
+        ctx.lineWidth = 7;
+        ctx.shadowColor = "rgba(170, 190, 255, 0.9)";
+        ctx.shadowBlur = 18;
+        pathFrom(b.pts);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(255, 255, 255," + alpha + ")";
+        ctx.lineWidth = 2;
+        ctx.shadowBlur = 6;
+        pathFrom(b.pts);
+        ctx.stroke();
+        // a short branch off the middle
+        if (b.pts.length > 5) {
+          var mid = b.pts[4];
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = "rgba(230, 238, 255," + (alpha * 0.8) + ")";
+          ctx.beginPath();
+          ctx.moveTo(mid.x, mid.y);
+          ctx.lineTo(mid.x + rand(-46, 46), mid.y + rand(-46, 46));
+          ctx.lineTo(mid.x + rand(-80, 80), mid.y + rand(-80, 80));
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      function pathFrom(pts) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      }
+
+      /* ---------- scene ---------- */
+      function drawScene(dt, t) {
+        // sky / funnel backdrop
+        var bg = ctx.createRadialGradient(CX, CY, 0, CX, CY, R * 1.55);
+        if (isDark) {
+          bg.addColorStop(0, "#05070c");
+          bg.addColorStop(0.25, "#11161f");
+          bg.addColorStop(0.62, "#232b38");
+          bg.addColorStop(0.85, "#39424f");
+          bg.addColorStop(1, "#141a24");
+        } else {
+          bg.addColorStop(0, "#2c333e");
+          bg.addColorStop(0.25, "#454f5e");
+          bg.addColorStop(0.62, "#6a7686");
+          bg.addColorStop(0.85, "#8b97a6");
+          bg.addColorStop(1, "#4a5462");
+        }
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.save();
+        if (!reducedMotion && gust > 0.05) {
+          ctx.translate(rand(-1, 1) * gust * 5, rand(-1, 1) * gust * 5);
+        }
+
+        // rotating spiral bands
+        ctx.save();
+        ctx.translate(CX, CY);
+        ctx.rotate(globalAngle);
+        ctx.strokeStyle = isDark ? "rgba(190, 205, 225, 0.07)" : "rgba(230, 238, 248, 0.10)";
+        ctx.lineWidth = R * 0.16;
+        for (var arm = 0; arm < 3; arm++) {
+          ctx.beginPath();
+          for (var i = 0; i <= 40; i++) {
+            var tt = i / 40;
+            var rr = R * (0.12 + tt * 1.05);
+            var aa = arm * (Math.PI * 2 / 3) + tt * 2.4;
+            var x = Math.cos(aa) * rr, y = Math.sin(aa) * rr;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // funnel rings
+        ctx.save();
+        ctx.strokeStyle = isDark ? "rgba(200, 214, 232, 0.10)" : "rgba(240, 246, 252, 0.14)";
+        for (var ring = 1; ring <= 4; ring++) {
+          var rrn = ring / 4;
+          ctx.lineWidth = 1 + rrn * 2;
+          ctx.setLineDash([R * 0.22, R * 0.13]);
+          ctx.lineDashOffset = globalAngle * R * (0.4 + rrn * 1.8) * (ring % 2 ? 1 : -1);
+          ctx.beginPath();
+          ctx.arc(CX, CY, R * rrn, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // scud streaks
+        ctx.save();
+        ctx.lineCap = "round";
+        for (var i = 0; i < scud.length; i++) {
+          var p = scud[i];
+          p.a += omegaAt(p.rn) * dt;
+          var rr2 = p.rn * R;
+          ctx.strokeStyle = isDark
+            ? "rgba(196, 210, 228," + p.alpha + ")"
+            : "rgba(238, 244, 250," + (p.alpha + 0.05) + ")";
+          ctx.lineWidth = p.w;
+          ctx.beginPath();
+          ctx.arc(CX, CY, rr2, p.a, p.a + p.len * (omegaAt(p.rn) < 0 ? -1 : 1) * -1);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // the calm eye
+        var eye = ctx.createRadialGradient(CX, CY, 0, CX, CY, R * 0.2);
+        eye.addColorStop(0, "rgba(3, 5, 9, 0.92)");
+        eye.addColorStop(0.7, "rgba(5, 8, 13, 0.55)");
+        eye.addColorStop(1, "rgba(5, 8, 13, 0)");
+        ctx.fillStyle = eye;
+        ctx.beginPath(); ctx.arc(CX, CY, R * 0.2, 0, Math.PI * 2); ctx.fill();
+
+        // debris: falling pieces first (deeper in the funnel), held piece last
+        var held = null;
+        for (var j = 0; j < debris.length; j++) if (debris[j].state === "falling") drawDebris(debris[j]);
+        for (var k = 0; k < debris.length; k++) {
+          if (debris[k].state === "rising") drawDebris(debris[k]);
+          if (debris[k].state === "held") held = debris[k];
+        }
+        if (held) drawDebris(held);
+
+        // lightning
+        for (var b = bolts.length - 1; b >= 0; b--) {
+          bolts[b].life -= dt;
+          if (bolts[b].life <= 0) bolts.splice(b, 1);
+          else drawBolt(bolts[b]);
+        }
+        ctx.restore();
+
+        // flash + vignette
+        if (flash > 0.003 && !reducedMotion) {
+          ctx.fillStyle = "rgba(215, 226, 255," + (flash * 0.5) + ")";
+          ctx.fillRect(0, 0, W, H);
+        }
+        var vg = ctx.createRadialGradient(CX, CY, R * 0.7, CX, CY, Math.max(W, H) * 0.75);
+        vg.addColorStop(0, "rgba(0,0,0,0)");
+        vg.addColorStop(1, "rgba(0,0,0,0.42)");
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      /* ---------- wind readout ---------- */
+      var readoutTimer = 0;
+      function updateReadout(dt) {
+        readoutTimer -= dt;
+        if (readoutTimer > 0) return;
+        readoutTimer = 0.2;
+        var mph = Math.round((58 + 62 * speedFactor() + rand(-4, 4)) * (reducedMotion ? 0.8 : 1));
+        windMphEl.textContent = mph;
+        var ef = mph <= 85 ? "EF0" : mph <= 110 ? "EF1" : mph <= 135 ? "EF2" : mph <= 165 ? "EF3" : mph <= 200 ? "EF4" : "EF5";
+        efTagEl.textContent = ef;
+      }
+
+      /* ---------- interaction: catch & fling debris ---------- */
+      var heldItem = null;
+      var pointerId = null;
+      var lastPX = 0, lastPY = 0, lastPT = 0;
+      var velX = 0, velY = 0;
+      var swirlLastA = null;
+
+      function motionPermission() {
+        if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+          DeviceMotionEvent.requestPermission().catch(function () {});
+        }
+      }
+
+      canvas.addEventListener("pointerdown", function (e) {
+        motionPermission();
+        var x = e.clientX, y = e.clientY;
+        // topmost debris first
+        for (var i = debris.length - 1; i >= 0; i--) {
+          var d = debris[i];
+          var p = debrisPos(d);
+          var hitR = d.size * debrisScale(d) * 0.85 + 14;
+          var dx = x - p.x, dy = y - p.y;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            heldItem = d;
+            pointerId = e.pointerId;
+            d.state = "held";
+            d.hx = x; d.hy = y;
+            velX = 0; velY = 0;
+            lastPX = x; lastPY = y; lastPT = performance.now();
+            canvas.classList.add("grabbing");
+            try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+            return;
+          }
+        }
+        // empty sky: swirling a finger stirs the rotation
+        pointerId = e.pointerId;
+        swirlLastA = Math.atan2(y - CY, x - CX);
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+
+      canvas.addEventListener("pointermove", function (e) {
+        if (e.pointerId !== pointerId) return;
+        var x = e.clientX, y = e.clientY;
+        var now = performance.now();
+        if (heldItem) {
+          var dtp = Math.max(1, now - lastPT) / 1000;
+          velX = velX * 0.6 + ((x - lastPX) / dtp) * 0.4;
+          velY = velY * 0.6 + ((y - lastPY) / dtp) * 0.4;
+          heldItem.hx = x; heldItem.hy = y;
+          lastPX = x; lastPY = y; lastPT = now;
+        } else if (swirlLastA !== null) {
+          var a = Math.atan2(y - CY, x - CX);
+          var da = a - swirlLastA;
+          if (da > Math.PI) da -= Math.PI * 2;
+          if (da < -Math.PI) da += Math.PI * 2;
+          spinBoost = clamp(spinBoost - da * 1.4, -1.2, 2.5);
+          swirlLastA = a;
+        }
+      });
+
+      function releasePointer(e) {
+        if (e.pointerId !== pointerId) return;
+        if (heldItem) {
+          var d = heldItem;
+          var dx = d.hx - CX, dy = d.hy - CY;
+          var len = Math.max(20, Math.hypot(dx, dy));
+          d.rn = clamp(len / R, 0.08, 1.02);
+          d.a = Math.atan2(dy, dx);
+          // throw velocity -> tangential (spin) and radial parts
+          var tx = -dy / len, ty = dx / len;         // tangential unit
+          var vt = velX * tx + velY * ty;
+          var vr = (velX * dx + velY * dy) / len;
+          d.angBoost = clamp(vt / len, -6, 6);
+          d.radBoost = clamp(vr / R, -1.2, 1.2);
+          d.spinSpeed = clamp(vt * 0.02, -4, 4) || d.spinSpeed;
+          d.state = d.rn >= 0.97 ? "falling" : "rising";
+          heldItem = null;
+          canvas.classList.remove("grabbing");
+        }
+        pointerId = null;
+        swirlLastA = null;
+      }
+      canvas.addEventListener("pointerup", releasePointer);
+      canvas.addEventListener("pointercancel", releasePointer);
+
+      /* ---------- shake ---------- */
+      var lastAcc = null;
+      window.addEventListener("devicemotion", function (e) {
+        var a = e.accelerationIncludingGravity;
+        if (!a || a.x === null) return;
+        var mag = Math.abs(a.x) + Math.abs(a.y) + Math.abs(a.z);
+        if (lastAcc !== null) {
+          var delta = Math.abs(mag - lastAcc);
+          if (delta > 14) triggerGust(clamp(delta / 22, 0.4, 1.4));
+        }
+        lastAcc = mag;
+      });
+
+      shakeBtn.addEventListener("click", function () {
+        motionPermission();
+        triggerGust(1.2);
+      });
+
+      /* ---------- main loop ---------- */
+      var lastT = performance.now();
+      function frame(now) {
+        var dt = Math.min(0.05, (now - lastT) / 1000);
+        lastT = now;
+        var t = now / 1000;
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+        gust *= Math.pow(0.35, dt);
+        if (gust < 0.01) gust = 0;
+        spinBoost *= Math.pow(0.3, dt);
+        if (Math.abs(spinBoost) < 0.01) spinBoost = 0;
+        flash *= Math.pow(0.02, dt);
+
+        globalAngle += omegaAt(0.55) * dt * 0.55;
+
+        nextStrikeIn -= dt;
+        if (nextStrikeIn <= 0) {
+          spawnLightning(false);
+          nextStrikeIn = rand(3, 8) / (1 + gust);
+        }
+
+        for (var i = 0; i < debris.length; i++) updateDebris(debris[i], dt);
+        drawScene(dt, t);
+        updateReadout(dt);
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>

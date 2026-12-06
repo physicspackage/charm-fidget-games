@@ -1,0 +1,1168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Lunar Lander</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #04060c;
+        --panel: rgba(10, 16, 28, 0.82);
+        --panel-border: rgba(120, 180, 255, 0.22);
+        --ink: #e8f1ff;
+        --dim: #8fa8c8;
+        --accent: #ffc857;
+        --good: #52e6a8;
+        --bad: #ff6b6b;
+        --cyan: #6fd3ff;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button { font-family: inherit; }
+
+      /* ---------- HUD ---------- */
+      #hud {
+        display: flex;
+        align-items: stretch;
+        gap: 6px;
+        padding: 6px 6px;
+        background: linear-gradient(180deg, rgba(13,22,40,.95), rgba(8,13,24,.92));
+        border-bottom: 1px solid var(--panel-border);
+        z-index: 5;
+        flex-wrap: wrap;
+        width: 100%;
+        max-width: 100%;
+      }
+      .hud-cell {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 4px 7px;
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(120,180,255,0.12);
+        border-radius: 8px;
+        min-width: 0;
+        flex: 0 1 auto;
+      }
+      .hud-cell .label {
+        font-size: 9px;
+        letter-spacing: 0.14em;
+        color: var(--dim);
+        text-transform: uppercase;
+      }
+      .hud-cell .value {
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1.25;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .value.good { color: var(--good); }
+      .value.warn { color: var(--accent); }
+      .value.bad  { color: var(--bad); }
+      #fuelCell { flex: 1 1 72px; min-width: 56px; }
+      #fuelBarOuter {
+        height: 8px;
+        margin-top: 4px;
+        border-radius: 4px;
+        background: rgba(255,255,255,0.08);
+        overflow: hidden;
+      }
+      #fuelBar {
+        height: 100%;
+        width: 100%;
+        border-radius: 4px;
+        background: linear-gradient(90deg, #ffb347, var(--accent));
+        transition: width 0.1s linear;
+      }
+      #fuelBar.low { background: linear-gradient(90deg, #ff5f5f, var(--bad)); }
+      .hud-buttons { display: flex; gap: 6px; margin-left: auto; align-items: center; }
+      .icon-btn {
+        width: 44px; height: 44px;
+        display: inline-flex; align-items: center; justify-content: center;
+        background: rgba(255,255,255,0.04);
+        border: 1px solid rgba(120,180,255,0.18);
+        border-radius: 10px;
+        color: var(--ink);
+        cursor: pointer;
+        padding: 0;
+      }
+      .icon-btn:active { background: rgba(255,255,255,0.12); }
+      .icon-btn svg { width: 20px; height: 20px; fill: currentColor; }
+      .icon-btn.on {
+        background: rgba(255,200,87,0.22);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .icon-btn:focus-visible, .ctl-btn:focus-visible, .big-btn:focus-visible {
+        outline: 2px solid var(--cyan); outline-offset: 2px;
+      }
+
+      /* ---------- Stage ---------- */
+      #stage { position: relative; flex: 1; min-height: 0; }
+      #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+      /* ---------- Lean readout (second HUD row, left side — clear of the
+         camera bump that covers the middle of the top bar) ---------- */
+      #hud2 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 6px;
+        background: rgba(8, 13, 24, 0.92);
+        border-bottom: 1px solid var(--panel-border);
+        z-index: 5;
+      }
+      #leanCell { flex: 0 0 auto; }
+      #hudLean { display: inline-flex; align-items: center; gap: 5px; }
+      #leanValText { white-space: nowrap; }
+      #leanDot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: 0 0 auto; }
+      #leanDot.live { background: var(--good); }
+      #leanDot.wait { background: var(--accent); }
+      #dragHint { font-size: 10.5px; color: var(--dim); letter-spacing: 0.03em; }
+      @media (max-width: 560px) {
+        #hud { gap: 4px; padding: 5px 4px; }
+        .hud-cell { padding: 3px 5px; border-radius: 6px; }
+        .hud-cell .label { font-size: 8px; letter-spacing: 0.08em; }
+        .hud-cell .value { font-size: 13px; line-height: 1.2; }
+        #fuelCell { flex-basis: 58px; min-width: 48px; }
+        #leanCell .value { font-size: 12.5px; letter-spacing: -0.01em; }
+        #dragHint { font-size: 9.5px; }
+        .hud-buttons { gap: 4px; margin-left: 0; }
+        .icon-btn { width: 36px; height: 36px; border-radius: 8px; }
+        .icon-btn svg { width: 17px; height: 17px; }
+      }
+      @media (max-width: 360px) {
+        .hud-cell .value { font-size: 12px; }
+        #leanCell .value { font-size: 11.5px; }
+        .hud-cell { padding: 3px 4px; }
+      }
+
+      /* ---------- Overlay panels ---------- */
+      .overlay {
+        position: absolute; inset: 0;
+        display: flex; align-items: center; justify-content: center;
+        padding: 16px;
+        background: rgba(3, 5, 10, 0.55);
+        backdrop-filter: blur(2px);
+        z-index: 4;
+      }
+      .overlay.hidden { display: none; }
+      .panel {
+        max-width: 430px; width: 100%;
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        border-radius: 16px;
+        padding: 26px 26px 22px;
+        text-align: center;
+        box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+      }
+      .panel h1 {
+        font-family: "Orbitron", "IBM Plex Mono", monospace;
+        font-size: clamp(26px, 6vw, 38px);
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        margin: 0 0 6px;
+        color: #fff;
+      }
+      .panel h1 .thin { color: var(--accent); }
+      .panel h2 {
+        font-family: "Orbitron", "IBM Plex Mono", monospace;
+        font-size: clamp(20px, 5vw, 28px);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        margin: 0 0 8px;
+      }
+      .panel h2.good { color: var(--good); }
+      .panel h2.bad { color: var(--bad); }
+      .panel p { color: var(--dim); font-size: 13.5px; line-height: 1.55; margin: 8px 0; }
+      .panel p strong { color: var(--ink); }
+      .rules {
+        text-align: left;
+        margin: 14px auto 4px;
+        max-width: 340px;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--dim);
+      }
+      .rules div { display: flex; gap: 10px; padding: 3px 0; align-items: baseline; }
+      .rules .k {
+        flex: 0 0 auto;
+        color: var(--accent);
+        font-weight: 600;
+        min-width: 86px;
+      }
+      .score-break {
+        margin: 12px auto 4px;
+        max-width: 300px;
+        font-size: 13.5px;
+      }
+      .score-break .row {
+        display: flex; justify-content: space-between;
+        padding: 4px 2px;
+        border-bottom: 1px dashed rgba(120,180,255,0.15);
+        color: var(--dim);
+      }
+      .score-break .row span:last-child { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+      .score-break .row.total { border-bottom: none; font-size: 15px; }
+      .score-break .row.total span { color: var(--accent); }
+      .big-btn {
+        margin-top: 16px;
+        min-height: 52px;
+        padding: 12px 30px;
+        font-family: "Orbitron", "IBM Plex Mono", monospace;
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        color: #131313;
+        background: linear-gradient(180deg, #ffd97a, var(--accent));
+        border: none;
+        border-radius: 12px;
+        cursor: pointer;
+        box-shadow: 0 6px 24px rgba(255,200,87,0.35);
+      }
+      .big-btn:active { transform: translateY(1px); }
+      /* LAUNCH lives outside the start panel, centered under it, so it
+         always stays on screen and thumb-reachable on the small Charm
+         screen — the panel shrinks and scrolls internally instead of
+         pushing the button off the bottom edge or into a corner. */
+      #startOverlay { flex-direction: column; gap: 16px; }
+      #startOverlay .panel { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+      #startBtn {
+        flex: 0 0 auto;
+        margin-top: 0;
+        min-width: min(320px, 84vw);
+        min-height: 68px;
+        padding: 16px 40px;
+        font-size: 19px;
+      }
+      .lives-line { font-size: 13px; color: var(--dim); margin-top: 10px; letter-spacing: 0.2em; }
+      .lives-line .on { color: var(--accent); }
+      .lives-line .off { color: rgba(255,255,255,0.18); }
+
+      /* ---------- Touch controls ---------- */
+      #controls {
+        display: flex;
+        gap: 10px;
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+        background: linear-gradient(0deg, rgba(13,22,40,.97), rgba(8,13,24,.94));
+        border-top: 1px solid var(--panel-border);
+        z-index: 5;
+      }
+      .ctl-btn {
+        flex: 1;
+        min-height: 64px;
+        border-radius: 14px;
+        border: 1px solid rgba(120,180,255,0.25);
+        background: rgba(255,255,255,0.05);
+        color: var(--ink);
+        cursor: pointer;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+        touch-action: none;
+        padding: 6px 4px;
+      }
+      .ctl-btn svg { width: 24px; height: 24px; fill: currentColor; }
+      .ctl-btn .cap { font-size: 9.5px; letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; }
+      .ctl-btn.active {
+        background: rgba(255,200,87,0.22);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      #thrustBtn { flex: 1.35; }
+      #thrustBtn.active { background: rgba(255,150,60,0.3); border-color: #ff9a3c; }
+      @media (min-width: 760px) {
+        #controls { justify-content: center; }
+        .ctl-btn { max-width: 210px; }
+      }
+    </style>
+  </head>
+  <body>
+
+    <div id="hud">
+      <div class="hud-cell">
+        <span class="label">Score</span>
+        <span class="value" id="hudScore">0</span>
+      </div>
+      <div class="hud-cell">
+        <span class="label">Level</span>
+        <span class="value" id="hudLevel">1</span>
+      </div>
+      <div class="hud-cell" id="fuelCell">
+        <span class="label">Fuel</span>
+        <div id="fuelBarOuter"><div id="fuelBar"></div></div>
+      </div>
+      <div class="hud-cell">
+        <span class="label">Altitude</span>
+        <span class="value" id="hudAlt">—</span>
+      </div>
+      <div class="hud-cell">
+        <span class="label">V / Speed</span>
+        <span class="value" id="hudV">—</span>
+      </div>
+      <div class="hud-cell">
+        <span class="label">H / Speed</span>
+        <span class="value" id="hudH">—</span>
+      </div>
+      <div class="hud-cell" id="windCell" style="display:none">
+        <span class="label">Wind</span>
+        <span class="value" id="hudWind">—</span>
+      </div>
+      <div class="hud-buttons">
+        <button class="icon-btn" id="soundBtn" aria-label="Toggle sound" title="Sound">
+          <svg id="soundOnIcon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
+          <svg id="soundOffIcon" viewBox="0 0 24 24" style="display:none"><path d="M3 9v6h4l5 5V4L7 9H3zm13.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4-2.7-2.7z"/></svg>
+        </button>
+        <button class="icon-btn" id="pauseBtn" aria-label="Pause game" title="Pause">
+          <svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+        </button>
+        <button class="icon-btn" id="resetBtn" aria-label="Restart run" title="Restart run">
+          <svg viewBox="0 0 24 24"><path d="M12 5V1L6 7l6 6V9a6 6 0 1 1-6 6H4a8 8 0 1 0 8-10z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="hud2">
+      <div class="hud-cell" id="leanCell">
+        <span class="label">Lean</span>
+        <span class="value" id="hudLean"><span id="leanDot"></span><span id="leanValText">—</span></span>
+      </div>
+      <span id="dragHint">Drag the sky to lean &middot; lift your finger to level out</span>
+    </div>
+
+    <div id="stage">
+      <canvas id="game"></canvas>
+
+      <div class="overlay" id="startOverlay">
+        <div class="panel">
+          <h1>LUNAR <span class="thin">LANDER</span></h1>
+          <p>Moon gravity is pulling you down and your fuel is finite.<br />Set the lander down <strong>gently, upright, on a lit pad</strong>.</p>
+          <div class="rules">
+            <div><span class="k">◀ ▶ / A D</span><span>Rotate the lander</span></div>
+            <div><span class="k">▲ / W / ↑</span><span>Fire the main engine</span></div>
+            <div><span class="k">Touch</span><span>Hold the buttons below the screen</span></div>
+            <div><span class="k">Drag</span><span>Or drag left &amp; right anywhere on the sky — the lander leans with your finger, the further you drag from where you touched down, the harder it leans. Lift your finger and it eases back to level. The LEAN readout below the top bar shows your lean as you drag.</span></div>
+            <div><span class="k">Touchdown</span><span>Vertical ≤ 2.8 m/s · Drift ≤ 2.0 m/s · Nearly upright</span></div>
+            <div><span class="k">Pads</span><span>Narrower pad = bigger multiplier. You have 3 landers per run.</span></div>
+          </div>
+        </div>
+        <button class="big-btn" id="startBtn">LAUNCH</button>
+      </div>
+
+      <div class="overlay hidden" id="resultOverlay">
+        <div class="panel">
+          <h2 id="resultTitle">TOUCHDOWN</h2>
+          <p id="resultText"></p>
+          <div class="score-break" id="scoreBreak"></div>
+          <div class="lives-line" id="livesLine"></div>
+          <button class="big-btn" id="resultBtn">NEXT</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="pauseOverlay">
+        <div class="panel">
+          <h2>PAUSED</h2>
+          <p>Holding position in lunar orbit.</p>
+          <button class="big-btn" id="resumeBtn">RESUME</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="controls">
+      <button class="ctl-btn" id="leftBtn" aria-label="Rotate left">
+        <svg viewBox="0 0 24 24"><path d="M15.5 4.5 8 12l7.5 7.5 2-2L12 12l5.5-5.5z"/></svg>
+        <span class="cap">Rotate</span>
+      </button>
+      <button class="ctl-btn" id="thrustBtn" aria-label="Thrust">
+        <svg viewBox="0 0 24 24"><path d="M12 2 4.5 20h5L12 13l2.5 7h5z"/></svg>
+        <span class="cap">Thrust</span>
+      </button>
+      <button class="ctl-btn" id="rightBtn" aria-label="Rotate right">
+        <svg viewBox="0 0 24 24"><path d="M8.5 4.5 16 12l-7.5 7.5-2-2L12 12 6.5 6.5z"/></svg>
+        <span class="cap">Rotate</span>
+      </button>
+    </div>
+
+    <script>
+      "use strict";
+      /* ================= World ================= */
+      var WORLD_W = 1000, WORLD_H = 625;
+      var canvas = document.getElementById("game");
+      var ctx = canvas.getContext("2d");
+      var view = { scale: 1, ox: 0, oy: 0, w: 0, h: 0, dpr: 1 };
+
+      function resize() {
+        var r = canvas.parentElement.getBoundingClientRect();
+        view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.round(r.width * view.dpr));
+        canvas.height = Math.max(1, Math.round(r.height * view.dpr));
+        view.w = r.width; view.h = r.height;
+        view.scale = Math.min(r.width / WORLD_W, r.height / WORLD_H);
+        view.ox = (r.width - WORLD_W * view.scale) / 2;
+        // Bottom-anchor on tall screens so the surface sits near the controls
+        // instead of floating mid-screen; center on exact/wide fits.
+        view.oy = Math.max(0, r.height - WORLD_H * view.scale);
+      }
+      window.addEventListener("resize", resize);
+
+      /* ================= Audio ================= */
+      var audio = { ctx: null, muted: false, thrustGain: null, thrustSrc: null };
+      function initAudio() {
+        if (audio.ctx) { if (audio.ctx.state === "suspended") audio.ctx.resume(); return; }
+        try {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          audio.ctx = new AC();
+          // Looping noise source for the engine rumble, gain driven by thrust.
+          var len = audio.ctx.sampleRate * 1.2;
+          var buf = audio.ctx.createBuffer(1, len, audio.ctx.sampleRate);
+          var d = buf.getChannelData(0);
+          for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+          var src = audio.ctx.createBufferSource();
+          src.buffer = buf; src.loop = true;
+          var filt = audio.ctx.createBiquadFilter();
+          filt.type = "lowpass"; filt.frequency.value = 420;
+          var g = audio.ctx.createGain(); g.gain.value = 0;
+          src.connect(filt); filt.connect(g); g.connect(audio.ctx.destination);
+          src.start();
+          audio.thrustSrc = src; audio.thrustGain = g;
+        } catch (e) { audio.ctx = null; }
+      }
+      function setThrustSound(on) {
+        if (!audio.ctx || !audio.thrustGain) return;
+        var t = audio.ctx.currentTime;
+        var target = (on && !audio.muted) ? 0.16 : 0;
+        audio.thrustGain.gain.setTargetAtTime(target, t, 0.06);
+      }
+      function beep(freq, dur, type, vol, when) {
+        if (!audio.ctx || audio.muted) return;
+        var t0 = audio.ctx.currentTime + (when || 0);
+        var o = audio.ctx.createOscillator(), g = audio.ctx.createGain();
+        o.type = type || "sine"; o.frequency.value = freq;
+        g.gain.setValueAtTime(0, t0);
+        g.gain.linearRampToValueAtTime(vol || 0.15, t0 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(g); g.connect(audio.ctx.destination);
+        o.start(t0); o.stop(t0 + dur + 0.05);
+      }
+      function soundSuccess() { beep(523, 0.16, "sine", 0.16, 0); beep(659, 0.16, "sine", 0.16, 0.13); beep(784, 0.34, "sine", 0.18, 0.26); }
+      function soundCrash() {
+        if (!audio.ctx || audio.muted) return;
+        beep(110, 0.5, "sawtooth", 0.2, 0); beep(55, 0.7, "square", 0.16, 0.05);
+        if (audio.thrustSrc) { /* noise burst through a quick gain spike */ }
+      }
+      function soundClick() { beep(880, 0.06, "square", 0.06, 0); }
+
+      /* ================= Game state ================= */
+      var SAFE_VY = 28, SAFE_VX = 20, SAFE_ANGLE = 0.18; // rad ≈ 10°
+      var state = "menu"; // menu | flying | landed | crashed | paused | over
+      var prevState = "flying";
+      var level = 1, score = 0, lives = 3;
+      var terrain = [], pads = [];
+      var stars = [];
+      var particles = [];
+      var shake = 0, shakeT = 0;
+      var timeMs = 0;
+      var wind = 0, windPhase = Math.random() * 10;
+      var endTimer = -1; // ms until result overlay shows
+      var lastBreakdown = null;
+
+      var lander = null;
+      function newLander() {
+        return {
+          x: 200 + Math.random() * 600,
+          y: 70,
+          vx: (Math.random() * 30 - 15),
+          vy: 0,
+          angle: 0,
+          fuel: Math.max(55, 100 - (level - 1) * 6),
+          fuelMax: Math.max(55, 100 - (level - 1) * 6),
+          thrusting: false,
+          dead: false
+        };
+      }
+      function gravity() { return Math.min(40, 25 + (level - 1) * 1.6); }
+      var THRUST_ACC = 72, ROT_SPEED = 1.9, FUEL_RATE = 15;
+
+      function genStars() {
+        stars = [];
+        for (var i = 0; i < 130; i++) {
+          stars.push({ x: Math.random() * WORLD_W, y: Math.random() * WORLD_H * 0.72,
+                       r: Math.random() * 1.4 + 0.3, p: Math.random() * Math.PI * 2,
+                       s: 0.4 + Math.random() * 1.2 });
+        }
+      }
+
+      function genTerrain() {
+        terrain = []; pads = [];
+        var step = 40, n = Math.floor(WORLD_W / step); // 25 segments, 26 points
+        // Choose pad placements: 3 pads, distinct zones.
+        var padSpecs = [
+          { w: 3, mult: 1 },  // 120 wide
+          { w: 2, mult: 2 },  // 80 wide
+          { w: 1, mult: 4 }   // 40 wide
+        ];
+        // shrink pads slightly on higher levels
+        if (level >= 4) padSpecs[0].w = 2, padSpecs[0].mult = 2;
+        var zones = [ [1, 6], [9, 15], [18, 23] ];
+        // shuffle zones so the hard pad isn't always in the same place
+        for (var i = zones.length - 1; i > 0; i--) {
+          var j = Math.floor(Math.random() * (i + 1));
+          var tmp = zones[i]; zones[i] = zones[j]; zones[j] = tmp;
+        }
+        var used = {};
+        padSpecs.forEach(function (spec, idx) {
+          var z = zones[idx];
+          var start = z[0] + Math.floor(Math.random() * Math.max(1, (z[1] - z[0] - spec.w)));
+          var py = 478 + Math.random() * 92; // 478..570
+          pads.push({ x0: start * step, x1: (start + spec.w) * step, y: py, mult: spec.mult, seg: start, segW: spec.w });
+          for (var s = start; s <= start + spec.w; s++) used[s] = py;
+        });
+        var y = 520 + Math.random() * 40;
+        for (var p = 0; p <= n; p++) {
+          if (used[p] !== undefined) { y = used[p]; terrain.push(y); continue; }
+          y += (Math.random() * 56 - 28);
+          // keep clear of pads' flat height transitions sane + inside bounds
+          y = Math.max(452, Math.min(592, y));
+          terrain.push(y);
+        }
+        // Ensure points adjacent to a pad don't tower above it absurdly
+        pads.forEach(function (pad) {
+          var s = pad.seg, e = pad.seg + pad.segW;
+          if (s - 1 >= 0 && terrain[s - 1] < pad.y - 60) terrain[s - 1] = pad.y - 60 + Math.random() * 20;
+          if (e + 1 <= n && terrain[e + 1] < pad.y - 60) terrain[e + 1] = pad.y - 60 + Math.random() * 20;
+        });
+      }
+
+      function groundY(x) {
+        var step = 40;
+        var i = Math.floor(x / step);
+        i = Math.max(0, Math.min(terrain.length - 2, i));
+        var t = (x - i * step) / step;
+        t = Math.max(0, Math.min(1, t));
+        return terrain[i] * (1 - t) + terrain[i + 1] * t;
+      }
+      function padAt(x) {
+        for (var i = 0; i < pads.length; i++) {
+          if (x >= pads[i].x0 + 4 && x <= pads[i].x1 - 4) return pads[i];
+        }
+        return null;
+      }
+
+      /* ================= Particles ================= */
+      function spawnExhaust(l) {
+        var nx = l.x - Math.sin(l.angle) * 18, ny = l.y + Math.cos(l.angle) * 18;
+        for (var i = 0; i < 3; i++) {
+          particles.push({
+            x: nx + (Math.random() * 6 - 3), y: ny + (Math.random() * 4 - 2),
+            vx: -Math.sin(l.angle) * 60 + l.vx * 0.4 + (Math.random() * 30 - 15),
+            vy: Math.cos(l.angle) * 60 + l.vy * 0.4 + Math.random() * 25,
+            life: 0.35 + Math.random() * 0.3, maxLife: 0.6,
+            r: 2.2 + Math.random() * 2.6, kind: "flame"
+          });
+        }
+      }
+      function spawnExplosion(x, y) {
+        for (var i = 0; i < 70; i++) {
+          var a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 190;
+          particles.push({
+            x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40,
+            life: 0.6 + Math.random() * 0.9, maxLife: 1.5,
+            r: 1.5 + Math.random() * 3.2, kind: Math.random() < 0.6 ? "debris" : "flame"
+          });
+        }
+      }
+      function spawnDust(x, y) {
+        for (var i = 0; i < 34; i++) {
+          var dir = i % 2 === 0 ? 1 : -1;
+          particles.push({
+            x: x + (Math.random() * 16 - 8), y: y - 2,
+            vx: dir * (25 + Math.random() * 65), vy: -Math.random() * 22,
+            life: 0.7 + Math.random() * 0.7, maxLife: 1.4,
+            r: 2 + Math.random() * 3.4, kind: "dust"
+          });
+        }
+      }
+      function stepParticles(dt) {
+        for (var i = particles.length - 1; i >= 0; i--) {
+          var p = particles[i];
+          p.life -= dt;
+          if (p.life <= 0) { particles.splice(i, 1); continue; }
+          if (p.kind === "debris") p.vy += 60 * dt;
+          if (p.kind === "dust") { p.vx *= (1 - 1.6 * dt); p.vy -= 6 * dt; }
+          p.x += p.vx * dt; p.y += p.vy * dt;
+        }
+      }
+
+      /* ================= Input ================= */
+      var keys = { left: false, right: false, thrust: false };
+      function bindHold(el, prop) {
+        function on(e) { e.preventDefault(); initAudio(); keys[prop] = true; el.classList.add("active"); }
+        function off(e) { if (e) e.preventDefault(); keys[prop] = false; el.classList.remove("active"); }
+        el.addEventListener("pointerdown", on);
+        el.addEventListener("pointerup", off);
+        el.addEventListener("pointercancel", off);
+        el.addEventListener("pointerleave", off);
+        el.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+      }
+      bindHold(document.getElementById("leftBtn"), "left");
+      bindHold(document.getElementById("rightBtn"), "right");
+      bindHold(document.getElementById("thrustBtn"), "thrust");
+
+      window.addEventListener("keydown", function (e) {
+        var k = e.key;
+        if (k === "ArrowLeft" || k === "a" || k === "A") { keys.left = true; e.preventDefault(); }
+        else if (k === "ArrowRight" || k === "d" || k === "D") { keys.right = true; e.preventDefault(); }
+        else if (k === "ArrowUp" || k === "w" || k === "W" || k === " ") { keys.thrust = true; initAudio(); e.preventDefault(); }
+        else if (k === "p" || k === "P") { togglePause(); }
+        else if (k === "Enter") {
+          if (state === "menu") startRun();
+          else if (state === "landed" || state === "crashed" || state === "over") resultAction();
+        }
+      });
+      window.addEventListener("keyup", function (e) {
+        var k = e.key;
+        if (k === "ArrowLeft" || k === "a" || k === "A") keys.left = false;
+        else if (k === "ArrowRight" || k === "d" || k === "D") keys.right = false;
+        else if (k === "ArrowUp" || k === "w" || k === "W" || k === " ") keys.thrust = false;
+      });
+      /* ================= Drag steering =================
+         Device tilt steering is dead on the Charm — no permission
+         prompt ever appears and no motion data reaches the page —
+         so steering falls back to drag: touch down anywhere on the
+         sky (the canvas; the Rotate/Thrust buttons are separate
+         elements, so drags starting on them never steer) and drag
+         left or right. The ship leans toward a target set by the
+         finger's horizontal offset from the touch-down point.
+         Lift the finger and the target returns to level, so the
+         ship eases back upright. */
+      var drag = { down: false, id: null, startX: 0, lean: 0, steering: false };
+      var DRAG_FULL_PX = 110; // horizontal drag distance for full lean
+      var DRAG_MAX_DEG = 42;
+
+      function dragLeanFromEvent(e) {
+        var deg = (e.clientX - drag.startX) * (DRAG_MAX_DEG / DRAG_FULL_PX);
+        deg = Math.max(-DRAG_MAX_DEG, Math.min(DRAG_MAX_DEG, deg));
+        if (Math.abs(deg) < 3) deg = 0; // deadzone around the touch-down point
+        return deg;
+      }
+      canvas.addEventListener("pointerdown", function (e) {
+        initAudio();
+        if (drag.down) return;
+        drag.down = true;
+        drag.id = e.pointerId;
+        drag.startX = e.clientX;
+        drag.lean = 0;
+        drag.steering = true;
+        if (canvas.setPointerCapture) {
+          try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* capture is best-effort */ }
+        }
+      });
+      canvas.addEventListener("pointermove", function (e) {
+        if (!drag.down || e.pointerId !== drag.id) return;
+        drag.lean = dragLeanFromEvent(e);
+        drag.steering = true;
+      });
+      function dragEnd(e) {
+        if (!drag.down || (e && e.pointerId !== drag.id)) return;
+        drag.down = false;
+        drag.id = null;
+        // drag.lean eases back to 0 in step(); the ship follows it upright.
+      }
+      canvas.addEventListener("pointerup", dragEnd);
+      canvas.addEventListener("pointercancel", dragEnd);
+
+      /* LEAN readout. It lives in the second HUD row on the left,
+         below the top bar, so the Charm's camera bump (which covers
+         the middle of the top bar) can't hide it. It shows the
+         current drag lean in degrees: green dot while dragging,
+         amber while the ship is easing back to level after the
+         finger lifts. */
+      var leanDot = document.getElementById("leanDot");
+      var leanValText = document.getElementById("leanValText");
+      var leanCache = "";
+      function leanText(deg) {
+        var r = Math.round(deg);
+        if (r <= -1) return "◀ " + Math.abs(r) + "°";
+        if (r >= 1) return "▶ " + r + "°";
+        return "0°";
+      }
+      function updateLeanReadout() {
+        var kind, text;
+        if (drag.down) {
+          kind = "live";
+          text = leanText(drag.lean);
+        } else if (drag.steering) {
+          kind = "wait";
+          text = leanText(drag.lean);
+        } else {
+          kind = "";
+          text = "—";
+        }
+        var key = kind + "|" + text;
+        if (key === leanCache) return;
+        leanCache = key;
+        leanDot.className = kind;
+        leanValText.textContent = text;
+      }
+
+      /* ================= Flow ================= */
+      var startOverlay = document.getElementById("startOverlay");
+      var resultOverlay = document.getElementById("resultOverlay");
+      var pauseOverlay = document.getElementById("pauseOverlay");
+
+      function startRun() {
+        initAudio(); soundClick();
+        level = 1; score = 0; lives = 3;
+        startOverlay.classList.add("hidden");
+        resultOverlay.classList.add("hidden");
+        nextAttempt();
+      }
+      function nextAttempt() {
+        genTerrain();
+        drag.down = false; drag.id = null; drag.lean = 0; drag.steering = false;
+        lander = newLander();
+        particles = [];
+        windPhase = Math.random() * 10;
+        state = "flying";
+        endTimer = -1;
+        resultOverlay.classList.add("hidden");
+        updateHUDStatic();
+      }
+      function togglePause() {
+        if (state === "flying") {
+          prevState = state; state = "paused";
+          pauseOverlay.classList.remove("hidden");
+          setThrustSound(false);
+        } else if (state === "paused") {
+          state = prevState;
+          pauseOverlay.classList.add("hidden");
+        }
+      }
+      document.getElementById("startBtn").addEventListener("click", startRun);
+      document.getElementById("resumeBtn").addEventListener("click", function () { initAudio(); togglePause(); });
+      document.getElementById("pauseBtn").addEventListener("click", function () { initAudio(); togglePause(); });
+      document.getElementById("resetBtn").addEventListener("click", function () {
+        initAudio(); soundClick();
+        pauseOverlay.classList.add("hidden");
+        startRun();
+      });
+      document.getElementById("soundBtn").addEventListener("click", function () {
+        initAudio();
+        audio.muted = !audio.muted;
+        document.getElementById("soundOnIcon").style.display = audio.muted ? "none" : "";
+        document.getElementById("soundOffIcon").style.display = audio.muted ? "" : "none";
+        if (audio.muted) setThrustSound(false);
+      });
+      document.getElementById("resultBtn").addEventListener("click", function () { initAudio(); resultAction(); });
+
+      function resultAction() {
+        soundClick();
+        if (state === "over") {
+          startOverlay.classList.remove("hidden");
+          resultOverlay.classList.add("hidden");
+          state = "menu";
+          return;
+        }
+        if (state === "landed") level++;
+        nextAttempt();
+      }
+
+      function finishAttempt(kind, pad, reason) {
+        setThrustSound(false);
+        if (kind === "landed") {
+          state = "landed";
+          spawnDust(lander.x, groundY(lander.x));
+          soundSuccess();
+          var softBonus = Math.max(0, Math.round((SAFE_VY - Math.abs(lander.vy)) * 4));
+          var fuelBonus = Math.round(lander.fuel) * 2;
+          var base = 100 * pad.mult;
+          var gained = base + softBonus + fuelBonus;
+          score += gained;
+          lastBreakdown = [
+            ["Pad ×" + pad.mult, base],
+            ["Soft touchdown bonus", softBonus],
+            ["Fuel bonus", fuelBonus],
+            ["Points earned", gained]
+          ];
+          showResult(true, "TOUCHDOWN", reason, false);
+        } else {
+          state = "crashed";
+          lives--;
+          spawnExplosion(lander.x, lander.y);
+          soundCrash();
+          var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          if (!reduced) { shake = 9; shakeT = 0.45; }
+          lastBreakdown = null;
+          showResult(false, "CRASHED", reason, lives <= 0);
+        }
+        endTimer = kind === "landed" ? 650 : 1000;
+      }
+
+      function showResult(ok, title, text, gameOver) {
+        var t = document.getElementById("resultTitle");
+        t.textContent = gameOver ? "MISSION OVER" : title;
+        t.className = ok ? "good" : "bad";
+        document.getElementById("resultText").innerHTML = text;
+        var sb = document.getElementById("scoreBreak");
+        if (lastBreakdown) {
+          var html = "";
+          lastBreakdown.forEach(function (row, i) {
+            html += '<div class="row' + (i === lastBreakdown.length - 1 ? " total" : "") + '"><span>' + row[0] + '</span><span>' + row[1] + '</span></div>';
+          });
+          html += '<div class="row total"><span>Total score</span><span>' + score + '</span></div>';
+          sb.innerHTML = html;
+          sb.style.display = "";
+        } else {
+          sb.innerHTML = '<div class="row total"><span>Total score</span><span>' + score + '</span></div>';
+        }
+        var ll = document.getElementById("livesLine");
+        var s = "";
+        for (var i = 0; i < 3; i++) s += '<span class="' + (i < lives ? "on" : "off") + '">▲</span> ';
+        ll.innerHTML = "LANDERS " + s;
+        document.getElementById("resultBtn").textContent =
+          gameOver ? "NEW RUN" : (ok ? "NEXT LEVEL ▸" : "TRY AGAIN");
+        updateHUDStatic();
+        // overlay itself is revealed by the endTimer in the loop, so the
+        // player sees the landing / explosion first.
+        pendingResult = true;
+      }
+      var pendingResult = false;
+
+      /* ================= Physics ================= */
+      function step(dt) {
+        timeMs += dt * 1000;
+        if (shakeT > 0) { shakeT -= dt; if (shakeT <= 0) shake = 0; }
+        stepParticles(dt);
+        if (endTimer > 0) {
+          endTimer -= dt * 1000;
+          if (endTimer <= 0 && pendingResult) {
+            pendingResult = false;
+            if (state === "crashed" && lives <= 0) state = "over";
+            resultOverlay.classList.remove("hidden");
+          }
+        }
+        if (state !== "flying" || !lander) { setThrustSound(false); return; }
+
+        var l = lander;
+        // Wind on level 3+: slow sinusoidal gusts.
+        if (level >= 3) {
+          wind = Math.sin(timeMs / 2600 + windPhase) * 7 + Math.sin(timeMs / 900 + windPhase * 2) * 2.5;
+        } else wind = 0;
+
+        // Steering: on-screen/keyboard rotation wins while held;
+        // otherwise drag steering leans the ship toward the drag
+        // target. Once the finger lifts, the drag target eases back
+        // to level and the ship eases upright with it.
+        if (keys.left || keys.right) {
+          if (keys.left) l.angle -= ROT_SPEED * dt;
+          if (keys.right) l.angle += ROT_SPEED * dt;
+          drag.steering = false; drag.lean = 0;
+        } else if (drag.steering) {
+          if (!drag.down) {
+            var backStep = 150 * dt; // degrees per second back toward level
+            if (drag.lean > 0) drag.lean = Math.max(0, drag.lean - backStep);
+            else if (drag.lean < 0) drag.lean = Math.min(0, drag.lean + backStep);
+          }
+          var target = drag.lean * Math.PI / 180;
+          var diff = target - l.angle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          var maxStep = ROT_SPEED * 1.8 * dt;
+          l.angle += Math.max(-maxStep, Math.min(maxStep, diff));
+          if (!drag.down && drag.lean === 0 && Math.abs(diff) < 0.02) drag.steering = false;
+        }
+        // normalize angle to [-PI, PI]
+        while (l.angle > Math.PI) l.angle -= Math.PI * 2;
+        while (l.angle < -Math.PI) l.angle += Math.PI * 2;
+
+        l.thrusting = keys.thrust && l.fuel > 0;
+        var ax = wind, ay = gravity();
+        if (l.thrusting) {
+          ax += Math.sin(l.angle) * THRUST_ACC;
+          ay -= Math.cos(l.angle) * THRUST_ACC;
+          l.fuel = Math.max(0, l.fuel - FUEL_RATE * dt);
+          spawnExhaust(l);
+        }
+        setThrustSound(l.thrusting);
+        l.vx += ax * dt;
+        l.vy += ay * dt;
+        l.x += l.vx * dt;
+        l.y += l.vy * dt;
+        // wrap horizontally
+        if (l.x < -20) l.x = WORLD_W + 20;
+        if (l.x > WORLD_W + 20) l.x = -20;
+        if (l.y < 12) { l.y = 12; l.vy = Math.max(0, l.vy); }
+
+        // Touchdown test: feet at ±12px, hull bottom 17px below center.
+        var footL = groundY(l.x - 12), footR = groundY(l.x + 12);
+        var ground = Math.min(footL, footR);
+        if (l.y + 17 >= ground) {
+          var pad = padAt(l.x);
+          var onPadFlat = pad && Math.abs(footL - pad.y) < 1.5 && Math.abs(footR - pad.y) < 1.5;
+          var upright = Math.abs(l.angle) <= SAFE_ANGLE;
+          var softV = Math.abs(l.vy) <= SAFE_VY, softH = Math.abs(l.vx) <= SAFE_VX;
+          l.y = ground - 17;
+          if (onPadFlat && upright && softV && softH) {
+            l.vx = 0; l.vy = 0; l.angle = 0;
+            finishAttempt("landed", pad,
+              "The Eagle has landed. Clean touchdown on a <strong>×" + pad.mult + " pad</strong> at level " + level + ".");
+          } else {
+            var reason;
+            if (!onPadFlat) reason = "You came down on <strong>rough terrain</strong>. Only the lit pads are safe to touch.";
+            else if (!upright) reason = "Too much tilt — the lander tipped and broke up. Come in <strong>nearly upright</strong>.";
+            else if (!softV) reason = "Came in too hot vertically at <strong>" + (Math.abs(l.vy) / 10).toFixed(1) + " m/s</strong>. Ease off the descent under 2.8 m/s.";
+            else reason = "Too much sideways drift at <strong>" + (Math.abs(l.vx) / 10).toFixed(1) + " m/s</strong>. Kill the drift under 2.0 m/s before touchdown.";
+            l.dead = true;
+            finishAttempt("crashed", null, reason);
+          }
+        }
+        updateHUDLive();
+      }
+
+      /* ================= HUD ================= */
+      var el = function (id) { return document.getElementById(id); };
+      function updateHUDStatic() {
+        el("hudScore").textContent = score;
+        el("hudLevel").textContent = level;
+        el("windCell").style.display = level >= 3 ? "" : "none";
+      }
+      function fmt(v) { return (v / 10).toFixed(1); }
+      function updateHUDLive() {
+        if (!lander) return;
+        var l = lander;
+        var alt = Math.max(0, (groundY(l.x) - (l.y + 17)) / 10);
+        el("hudAlt").textContent = alt.toFixed(1) + " m";
+        var vEl = el("hudV");
+        vEl.textContent = fmt(Math.abs(l.vy)) + (l.vy > 4 ? " ▼" : l.vy < -4 ? " ▲" : "");
+        vEl.className = "value " + (Math.abs(l.vy) <= SAFE_VY ? "good" : Math.abs(l.vy) <= SAFE_VY * 1.7 ? "warn" : "bad");
+        var hEl = el("hudH");
+        hEl.textContent = fmt(Math.abs(l.vx)) + (l.vx > 4 ? " ▶" : l.vx < -4 ? " ◀" : "");
+        hEl.className = "value " + (Math.abs(l.vx) <= SAFE_VX ? "good" : Math.abs(l.vx) <= SAFE_VX * 1.7 ? "warn" : "bad");
+        var fb = el("fuelBar");
+        var pct = (l.fuel / l.fuelMax) * 100;
+        fb.style.width = pct + "%";
+        fb.className = pct < 25 ? "low" : "";
+        fb.id = "fuelBar";
+        if (level >= 3) {
+          var wEl = el("hudWind");
+          wEl.textContent = fmt(Math.abs(wind)) + (wind > 0.6 ? " ▶" : wind < -0.6 ? " ◀" : "");
+          wEl.className = "value " + (Math.abs(wind) > 6 ? "warn" : "");
+        }
+        el("hudScore").textContent = score;
+        el("hudLevel").textContent = level;
+      }
+
+      /* ================= Drawing ================= */
+      function draw() {
+        ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+        // backdrop (CSS-pixel space)
+        var bg = ctx.createLinearGradient(0, 0, 0, view.h);
+        bg.addColorStop(0, "#03040a");
+        bg.addColorStop(0.6, "#060a16");
+        bg.addColorStop(1, "#0a0f1e");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, view.w, view.h);
+
+        ctx.translate(view.ox, view.oy);
+        ctx.scale(view.scale, view.scale);
+        if (shake > 0) {
+          ctx.translate((Math.random() * 2 - 1) * shake, (Math.random() * 2 - 1) * shake);
+        }
+
+        // stars
+        for (var i = 0; i < stars.length; i++) {
+          var s = stars[i];
+          var tw = 0.55 + 0.45 * Math.sin(timeMs / 700 * s.s + s.p);
+          ctx.globalAlpha = tw;
+          ctx.fillStyle = "#cfe4ff";
+          ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Earth
+        var ex = 862, ey = 92, er = 34;
+        var eg = ctx.createRadialGradient(ex - 12, ey - 12, 4, ex, ey, er);
+        eg.addColorStop(0, "#9fd0ff"); eg.addColorStop(0.45, "#3d7bd6"); eg.addColorStop(1, "#122c5e");
+        ctx.fillStyle = eg;
+        ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(90,200,140,0.55)";
+        ctx.beginPath(); ctx.ellipse(ex - 10, ey + 4, 13, 7, 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(ex + 12, ey - 10, 9, 5, -0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.5)";
+        ctx.beginPath(); ctx.ellipse(ex + 2, ey + 14, 14, 4, 0.15, 0, Math.PI * 2); ctx.fill();
+
+        // distant ridge
+        ctx.fillStyle = "rgba(70,90,130,0.25)";
+        ctx.beginPath();
+        ctx.moveTo(0, WORLD_H);
+        var ridge = [430, 398, 420, 372, 402, 380, 356, 388, 366, 396, 372, 408, 384, 414, 392, 420, 400, 428, 410, 436, 420, 444, 430, 452, 442, 460];
+        for (var r = 0; r < ridge.length; r++) ctx.lineTo(r * 40, ridge[r]);
+        ctx.lineTo(WORLD_W, WORLD_H);
+        ctx.closePath(); ctx.fill();
+
+        // terrain
+        var tg = ctx.createLinearGradient(0, 440, 0, WORLD_H);
+        tg.addColorStop(0, "#9aa7ba");
+        tg.addColorStop(0.25, "#6d7889");
+        tg.addColorStop(1, "#39424f");
+        ctx.beginPath();
+        ctx.moveTo(0, WORLD_H);
+        for (var p = 0; p < terrain.length; p++) ctx.lineTo(p * 40, terrain[p]);
+        ctx.lineTo(WORLD_W, WORLD_H);
+        ctx.closePath();
+        ctx.fillStyle = tg; ctx.fill();
+        ctx.strokeStyle = "rgba(230,240,255,0.5)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (var q = 0; q < terrain.length; q++) {
+          if (q === 0) ctx.moveTo(0, terrain[q]); else ctx.lineTo(q * 40, terrain[q]);
+        }
+        ctx.stroke();
+        // craters
+        ctx.fillStyle = "rgba(0,0,0,0.16)";
+        [[140, 596, 30], [520, 604, 42], [790, 598, 26], [330, 610, 20], [940, 608, 34]].forEach(function (c) {
+          ctx.beginPath(); ctx.ellipse(c[0], c[1], c[2], c[2] * 0.26, 0, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // pads
+        pads.forEach(function (pad, idx) {
+          var blink = 0.6 + 0.4 * Math.sin(timeMs / 300 + idx * 1.7);
+          ctx.fillStyle = "#20262f";
+          ctx.fillRect(pad.x0, pad.y, pad.x1 - pad.x0, 7);
+          ctx.fillStyle = "rgba(255,200,87," + (0.55 + 0.45 * blink) + ")";
+          ctx.fillRect(pad.x0, pad.y, pad.x1 - pad.x0, 3);
+          // edge lights
+          ctx.fillStyle = "rgba(82,230,168," + (0.4 + 0.6 * blink) + ")";
+          ctx.beginPath(); ctx.arc(pad.x0 + 3, pad.y - 3, 2.6, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(pad.x1 - 3, pad.y - 3, 2.6, 0, Math.PI * 2); ctx.fill();
+          // multiplier label
+          ctx.font = "600 13px 'IBM Plex Mono', monospace";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "rgba(255,217,122,0.95)";
+          ctx.fillText("×" + pad.mult, (pad.x0 + pad.x1) / 2, pad.y + 22);
+        });
+
+        // particles (under lander for flame, over for debris — single pass is fine)
+        particles.forEach(function (pt) {
+          var a = Math.max(0, pt.life / pt.maxLife);
+          if (pt.kind === "flame") ctx.fillStyle = "rgba(255," + Math.round(120 + 100 * a) + ",40," + (0.75 * a) + ")";
+          else if (pt.kind === "debris") ctx.fillStyle = "rgba(200,205,215," + (0.9 * a) + ")";
+          else ctx.fillStyle = "rgba(178,186,200," + (0.4 * a) + ")";
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // lander
+        if (lander && !lander.dead && state !== "menu") drawLander(lander);
+
+        // vignette letterbox edges in world space
+        ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+      }
+
+      function drawLander(l) {
+        ctx.save();
+        ctx.translate(l.x, l.y);
+        ctx.rotate(l.angle);
+        // flame
+        if (l.thrusting) {
+          var fl = 16 + Math.random() * 12;
+          var fg = ctx.createLinearGradient(0, 12, 0, 12 + fl + 14);
+          fg.addColorStop(0, "rgba(255,240,190,0.95)");
+          fg.addColorStop(0.35, "rgba(255,160,60,0.85)");
+          fg.addColorStop(1, "rgba(255,80,30,0)");
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.moveTo(-5, 12); ctx.lineTo(5, 12); ctx.lineTo(0, 12 + fl + 14);
+          ctx.closePath(); ctx.fill();
+        }
+        // legs
+        ctx.strokeStyle = "#c8d2e0";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-8, 4); ctx.lineTo(-14, 16); ctx.moveTo(8, 4); ctx.lineTo(14, 16);
+        ctx.moveTo(-18, 17); ctx.lineTo(-10, 17); ctx.moveTo(10, 17); ctx.lineTo(18, 17);
+        ctx.stroke();
+        // body
+        var bg2 = ctx.createLinearGradient(-11, -14, 11, 12);
+        bg2.addColorStop(0, "#f2f5f9"); bg2.addColorStop(0.55, "#b9c3d1"); bg2.addColorStop(1, "#7e8a9c");
+        ctx.fillStyle = bg2;
+        ctx.beginPath();
+        ctx.moveTo(-11, 10); ctx.lineTo(-8, -8); ctx.lineTo(-3, -13); ctx.lineTo(3, -13); ctx.lineTo(8, -8); ctx.lineTo(11, 10);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "rgba(20,28,40,0.55)"; ctx.lineWidth = 1.2; ctx.stroke();
+        // gold foil band
+        ctx.fillStyle = "#d9a441";
+        ctx.fillRect(-10.2, 4, 20.4, 5);
+        // window
+        ctx.fillStyle = "#173a5e";
+        ctx.beginPath(); ctx.arc(0, -4, 4.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(140,210,255,0.85)";
+        ctx.beginPath(); ctx.arc(-1.2, -5.4, 1.8, 0, Math.PI * 2); ctx.fill();
+        // nozzle
+        ctx.fillStyle = "#4a5462";
+        ctx.beginPath();
+        ctx.moveTo(-4, 10); ctx.lineTo(4, 10); ctx.lineTo(6, 14); ctx.lineTo(-6, 14);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+
+        // descent guide: faint line to ground when close
+        var gy = groundY(l.x);
+        var dist = gy - (l.y + 17);
+        if (state === "flying" && dist < 190) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(111,211,255," + (0.35 * (1 - dist / 190)) + ")";
+          ctx.setLineDash([4, 6]);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(l.x, l.y + 20); ctx.lineTo(l.x, gy); ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      /* ================= Loop ================= */
+      var lastT = 0;
+      function loop(t) {
+        requestAnimationFrame(loop);
+        if (!lastT) lastT = t;
+        var dt = Math.min(0.033, (t - lastT) / 1000);
+        lastT = t;
+        if (state !== "paused") step(dt);
+        draw();
+        updateLeanReadout();
+      }
+
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden && state === "flying") togglePause();
+      });
+
+      /* ================= Boot ================= */
+      genStars();
+      genTerrain();
+      lander = newLander();
+      lander.y = 150; // parked display position behind the start panel
+      resize();
+      updateHUDStatic();
+      updateHUDLive();
+      // Drag steering needs no permission and no setup: the LEAN
+      // readout starts idle and lights up the moment the player
+      // drags on the sky.
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>
