@@ -312,8 +312,8 @@
         <div class="score" id="score">0</div>
         <a class="hub-btn" href="../fidget-games/" aria-label="Back to games hub">← Games</a>
         <br />
-        <button class="tilt-toggle on" id="tiltThrustBtn" type="button" aria-pressed="true" aria-label="Toggle tilt thrust on or off">
-          <span class="dot" aria-hidden="true"></span><span id="tiltThrustLabel">Tilt thrust: On</span>
+        <button class="tilt-toggle" id="tiltThrustBtn" type="button" aria-pressed="false" aria-label="Toggle tilt thrust on or off">
+          <span class="dot" aria-hidden="true"></span><span id="tiltThrustLabel">Tilt thrust: Off</span>
         </button>
       </div>
       <div class="right">
@@ -333,9 +333,9 @@
         <div class="panel">
           <h1 id="ov-title">ASTEROIDS</h1>
           <div class="final-score hidden" id="ov-final"></div>
-          <p id="ov-text">Blast the rocks before they blast you. Big rocks split into smaller ones — clear the whole wave to move on. Three ships per game. On the Charm, START records how you're holding it — tip it slightly forward (top edge away from you) to thrust, ease back to your hold to cut the engine, and lean it left or right to turn.</p>
+          <p id="ov-text">Blast the rocks before they blast you. Big rocks split into smaller ones — clear the whole wave to move on. Three ships per game. Tilt thrust is OFF: on the Charm, lean left or right to turn, and hold the THRUST button for the engine.</p>
           <button class="big-btn" id="start-btn" type="button">▶ START</button>
-          <div class="keys-hint" id="keys-hint">Keyboard: ← → turn · ↑ thrust · Space fire<br />Charm: tilt fwd = thrust · lean ← → = turn · buttons still work too</div>
+          <div class="keys-hint" id="keys-hint">Keyboard: ← → turn · ↑ thrust · Space fire<br />Charm: lean ← → = turn · THRUST button = engine (tilt thrust off)</div>
         </div>
       </div>
     </main>
@@ -561,11 +561,11 @@
       // while tilt thrust is on, and the button/keyboard still work.
       var tiltSample = { x: 0, y: 0, pitchDeg: 0, source: "none", live: false };
       var tiltThrustOn = false;
-      // Tilt THRUST toggle (HUD pill, default On). This gates only the
+      // Tilt THRUST toggle (HUD pill, default Off). This gates only the
       // tilt throttle: tilt STEERING (lean left/right to turn) is always
       // on and has no toggle. When off, the engine comes only from the
       // THRUST button / ↑ key. Session-only, like the rest of the game.
-      var tiltThrustEnabled = true;
+      var tiltThrustEnabled = false;
       var TILT_ENGAGE_DEG = 5, TILT_RELEASE_DEG = 2;
       var thrustBtn = document.getElementById("btn-thrust");
 
