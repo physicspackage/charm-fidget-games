@@ -49,30 +49,53 @@
       }
       * { box-sizing: border-box; touch-action: manipulation; }
       html, body { margin: 0; padding: 0; touch-action: manipulation; overscroll-behavior: none; }
-      html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+      html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; height: 100%; }
       body {
         background: var(--bg);
         color: var(--ink);
         font-family: ui-sans-system, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
         -webkit-tap-highlight-color: transparent;
-        min-height: 100dvh;
+        height: 100vh;
+        height: 100dvh;
+        overflow: hidden;
         touch-action: manipulation;
       }
       button, .cell { touch-action: manipulation; }
       .wrap {
         max-width: 540px;
         margin: 0 auto;
-        padding: 18px 14px 30px;
+        padding: 14px 14px 12px;
         display: flex;
         flex-direction: column;
-        gap: 14px;
+        gap: 10px;
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100dvh;
+        overflow: hidden;
       }
       header.top {
         display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 12px;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 10px;
+        flex: none;
       }
+      .back-btn {
+        background: var(--surface);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 700;
+        padding: 0 12px;
+        min-height: 48px;
+        display: inline-flex;
+        align-items: center;
+        text-decoration: none;
+        flex: none;
+        white-space: nowrap;
+      }
+      .back-btn:active { transform: scale(0.97); }
       h1 {
         font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
         font-size: 34px;
@@ -98,7 +121,7 @@
         flex: none;
       }
       .new-btn:active { transform: scale(0.97); }
-      .header-btns { display: flex; gap: 8px; flex: none; align-items: center; }
+      .header-btns { display: flex; gap: 8px; flex: none; align-items: center; margin-left: auto; }
       .refresh-btn {
         background: var(--surface);
         color: var(--ink);
@@ -176,22 +199,33 @@
       .board-frame {
         background: var(--surface);
         border-radius: 14px;
-        padding: 10px;
+        padding: 8px;
         box-shadow: var(--shadow);
         position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        container-type: size;
       }
       .board {
         display: grid;
         grid-template-columns: repeat(9, 1fr);
+        grid-template-rows: repeat(9, 1fr);
         border: 3px solid var(--line-strong);
         border-radius: 6px;
         overflow: hidden;
         user-select: none;
         -webkit-user-select: none;
         touch-action: manipulation;
+        flex: none;
+        aspect-ratio: 1 / 1;
+        width: min(100%, 58vh);
+        width: min(100cqw, 100cqh);
+        height: min(100cqw, 100cqh);
       }
       .cell {
-        aspect-ratio: 1 / 1;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -340,6 +374,24 @@
         font-size: 12px;
         margin: 0;
       }
+      /* Narrow widths at ANY height: compact the header so the back link,
+         Refresh, and the full "New game" label always fit. The tagline is
+         dropped, padding shrinks, labels never wrap mid-word, and the
+         header itself may wrap to a second row rather than clip. */
+      @media (max-width: 600px) {
+        header.top { flex-wrap: wrap; gap: 8px; }
+        header.top > div { min-width: 0; }
+        .tagline { display: none; }
+        h1 { font-size: 26px; }
+        .back-btn, .refresh-btn, .new-btn {
+          min-height: 44px;
+          white-space: nowrap;
+        }
+        .back-btn { padding: 0 10px; font-size: 13px; }
+        .header-btns { gap: 6px; flex-wrap: wrap; }
+        .refresh-btn { padding: 0 10px; font-size: 13px; }
+        .new-btn { padding: 0 14px; font-size: 15px; }
+      }
       @media (max-width: 480px) {
         .keys-hint { display: none; }
         h1 { font-size: 29px; }
@@ -348,11 +400,83 @@
         .refresh-btn { padding: 0 10px; font-size: 13px; }
         .new-btn { padding: 0 14px; font-size: 15px; }
       }
+      .difficulty, .stats, .status-line, .tools, .pad { flex: none; }
+
+      /* Short screens: tighten the chrome so the board keeps its size. */
+      @media (max-height: 760px) {
+        .wrap { gap: 7px; padding-top: 10px; padding-bottom: 8px; }
+        .tagline { display: none; }
+        h1 { font-size: 27px; }
+        .new-btn, .refresh-btn, .back-btn { min-height: 40px; }
+        .difficulty button { min-height: 36px; }
+        .stat { padding: 5px 4px 6px; }
+        .stat .v { font-size: 16px; }
+        .tool { min-height: 48px; }
+        .tool svg { width: 19px; height: 19px; }
+        .pad button { min-height: 50px; font-size: 23px; }
+        .status-line { min-height: 16px; font-size: 12.5px; }
+        .keys-hint { display: none; }
+      }
+
+      /* Muse Charm (480x480): two columns — board left, controls right —
+         so the whole game fits the square screen with no scrolling.
+         The header keeps its center empty for the camera notch. */
+      @media (max-width: 600px) and (max-height: 600px) {
+        .wrap {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 172px;
+          grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+          grid-template-areas:
+            "head head"
+            "board diff"
+            "board stats"
+            "board tools"
+            "board pad"
+            "status status";
+          gap: 6px;
+          padding: max(14px, env(safe-area-inset-top)) 10px 8px;
+          max-width: 480px;
+        }
+        header.top { grid-area: head; gap: 7px; }
+        .difficulty { grid-area: diff; padding: 3px; gap: 3px; }
+        .stats { grid-area: stats; grid-template-columns: repeat(2, 1fr); }
+        .board-frame { grid-area: board; padding: 5px; }
+        .status-line { grid-area: status; min-height: 14px; }
+        .tools { grid-area: tools; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+        .pad { grid-area: pad; grid-template-columns: repeat(3, 1fr); gap: 5px; align-self: end; }
+        h1 { font-size: 20px; }
+        .back-btn, .refresh-btn, .new-btn {
+          min-height: 32px;
+          font-size: 12.5px;
+          padding: 0 9px;
+          border-radius: 8px;
+        }
+        .refresh-btn svg { width: 14px; height: 14px; }
+        .difficulty button { min-height: 30px; font-size: 12.5px; border-radius: 6px; }
+        .stat { padding: 3px 2px 4px; }
+        .stat .k { font-size: 8.5px; letter-spacing: 0.05em; }
+        .stat .v { font-size: 14px; }
+        .stat + .stat { border-left: none; }
+        .stat:nth-child(even) { border-left: 1px solid var(--line); }
+        .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
+        .tool { min-height: 42px; border-radius: 9px; }
+        .tool svg { width: 17px; height: 17px; }
+        .tool .lbl { font-size: 11px; }
+        .pad button { min-height: 46px; font-size: 21px; border-radius: 9px; }
+        .pad button .left { font-size: 9px; min-height: 10px; }
+        .cell .num { font-size: 20px; }
+        .notes-grid span { font-size: 9px; }
+        .overlay h2 { font-size: 24px; }
+        .overlay p { font-size: 13px; }
+        .overlay .big-stats { gap: 14px; margin: 6px 0 8px; }
+        .overlay .big-stats .v { font-size: 19px; }
+      }
     </style>
   </head>
   <body>
     <main class="wrap">
       <header class="top">
+        <a class="back-btn" href="../fidget-games/" aria-label="Back to the games hub">← Games</a>
         <div>
           <h1>Sudoku</h1>
           <p class="tagline">A quiet puzzle for idle hands.</p>

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="color-scheme" content="dark only">
+<link rel="icon" href="data:,">
+<title>Charm Sensor Probe</title>
+<style>
+  :root{color-scheme:dark only}
+  html,body{margin:0;height:100%;background:#000;color:#e8eef7;overflow:hidden;
+    touch-action:manipulation;user-select:none;-webkit-user-select:none;
+    font:13px/1.25 system-ui,sans-serif}
+  #stage{position:fixed;left:50%;top:50%;width:480px;height:480px;overflow:hidden;
+    transform:translate(-50%,-50%);transform-origin:center center}
+  #go{position:absolute;left:48px;right:48px;top:70px;height:52px;border:0;border-radius:14px;
+    background:#5b8cff;color:#fff;font:800 18px system-ui;z-index:5}
+  #log{position:absolute;left:48px;right:48px;top:128px;bottom:56px;overflow-x:hidden;overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+    font:12px/1.25 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all}
+  .refresh{position:absolute;right:48px;bottom:8px;width:44px;height:44px;border:0;border-radius:50%;
+    background:#26314a;color:#e8eef7;font:700 22px/1 system-ui;z-index:5}
+  #ball{position:absolute;left:228px;top:440px;width:24px;height:24px;border-radius:50%;background:#3ddc97}
+</style>
+</head>
+<body>
+<div id="stage">
+  <button id="go">Run probe - tap to wake</button>
+  <div id="log">tap the button, then tilt the device</div>
+  <div id="ball"></div>
+  <button class="refresh" aria-label="Refresh" title="Refresh">&#8635;</button>
+</div>
+<script>
+(function(){
+  // ---- 0. fit the 480x480 stage to the actual viewport, centered ----
+  // The stage is anchored at left/top 50%; translate(-50%,-50%) centers it,
+  // and the scale shrinks it to fit when the viewport is smaller than 480px
+  // (on the Charm's 480x480 screen the scale is 1 and it fills the display).
+  var stageEl = document.getElementById('stage');
+  function fit(){
+    var s = Math.min(1, window.innerWidth / 480, window.innerHeight / 480);
+    if (!(s > 0)) s = 1;
+    stageEl.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', fit);
+  fit();
+
+  var out = [], logEl = document.getElementById('log');
+  function line(s){ out.push(s); if (out.length > 26) out.shift(); logEl.textContent = out.join('\n');
+    logEl.scrollTop = logEl.scrollHeight; }
+  function has(name, obj){ try { return (obj || window)[name] !== undefined ? 'yes' : 'no'; } catch (e) { return 'err'; } }
+
+  // ---- 1. static feature detection (runs immediately, before any touch) ----
+  function staticReport(){
+    line('UA ' + navigator.userAgent.slice(0, 90));
+    line('screen ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio);
+    line('secure ' + window.isSecureContext + ' top ' + (window.top === window));
+    line('DeviceOrientationEvent ' + has('DeviceOrientationEvent') +
+         ' reqPerm ' + (typeof window.DeviceOrientationEvent !== 'undefined' &&
+                        typeof DeviceOrientationEvent.requestPermission));
+    line('DeviceMotionEvent ' + has('DeviceMotionEvent') +
+         ' reqPerm ' + (typeof window.DeviceMotionEvent !== 'undefined' &&
+                        typeof DeviceMotionEvent.requestPermission));
+    line('Generic: Accel ' + has('Accelerometer') + ' LinAcc ' + has('LinearAccelerationSensor') +
+         ' Gravity ' + has('GravitySensor') + ' Gyro ' + has('Gyroscope') +
+         ' AbsOri ' + has('AbsoluteOrientationSensor') + ' RelOri ' + has('RelativeOrientationSensor') +
+         ' Mag ' + has('Magnetometer'));
+    line('vibrate ' + has('vibrate', navigator) + ' battery ' + has('getBattery', navigator) +
+         ' Audio ' + (window.AudioContext || window.webkitAudioContext ? 'yes' : 'no') +
+         ' wakeLock ' + has('wakeLock', navigator));
+    // Host-injected globals: diff window against a pristine same-engine iframe window.
+    // Anything the WebView host added (bridge objects, JS interfaces) shows up here.
+    try {
+      var ifr = document.createElement('iframe'); ifr.style.display = 'none';
+      document.body.appendChild(ifr);
+      var base = {}; Object.getOwnPropertyNames(ifr.contentWindow).forEach(function(k){ base[k] = 1; });
+      document.body.removeChild(ifr);
+      var extra = Object.getOwnPropertyNames(window).filter(function(k){ return !base[k] && k !== 'stage' && k !== 'go' && k !== 'log' && k !== 'ball'; });
+      line('globals not in a blank iframe: ' + (extra.slice(0, 30).join(' ') || 'none'));
+    } catch (e) { line('global diff failed: ' + e.name); }
+    ['Android','AndroidBridge','MuseBridge','Muse','muse','charm','Charm','NativeBridge','JSBridge','ReactNativeWebView','flutter_inappwebview']
+      .forEach(function(k){ if (window[k] !== undefined) line('!! window.' + k + ' = ' + typeof window[k]); });
+    line('webkit.messageHandlers ' + (window.webkit && window.webkit.messageHandlers ?
+         Object.keys(window.webkit.messageHandlers).join(',') : 'none'));
+    line('parent!==self ' + (window.parent !== window) + ' opener ' + (window.opener ? 'yes' : 'no'));
+    if (navigator.permissions && navigator.permissions.query){
+      ['accelerometer','gyroscope','magnetometer'].forEach(function(n){
+        navigator.permissions.query({name:n}).then(function(r){ line('perm ' + n + ' = ' + r.state); },
+                                                   function(e){ line('perm ' + n + ' query err ' + e.name); });
+      });
+    }
+  }
+
+  // ---- 2. live readings (need the first touch on Charm per community reports) ----
+  var t = { devmotion: 0, devori: 0, accel: 0, gyro: 0, gravity: 0, linacc: 0, ori: 0 }, vals = {}, started = false;
+  function stamp(k, v){ t[k] = performance.now(); vals[k] = v; }
+  function f(n){ return (n === null || n === undefined) ? 'null' : n.toFixed(2); }
+
+  window.addEventListener('devicemotion', function(e){
+    var a = e.accelerationIncludingGravity || {};
+    stamp('devmotion', f(a.x) + ',' + f(a.y) + ',' + f(a.z));
+  });
+  window.addEventListener('deviceorientation', function(e){
+    stamp('devori', 'a' + f(e.alpha) + ' b' + f(e.beta) + ' g' + f(e.gamma) + (e.absolute ? ' abs' : ''));
+  });
+
+  function startGeneric(){
+    function mk(name, key, fmt){
+      if (!window[name]) { line(name + ': not defined'); return; }
+      try {
+        var s = new window[name]({ frequency: 30 });
+        s.addEventListener('reading', function(){ stamp(key, fmt(s)); });
+        s.addEventListener('error', function(e){ line(name + ' error: ' + (e.error && e.error.name) + ' ' +
+                                                    ((e.error && e.error.message) || '').slice(0, 50)); });
+        s.start();
+      } catch (e) { line(name + ' threw ' + e.name + ': ' + e.message.slice(0, 50)); }
+    }
+    mk('Accelerometer', 'accel', function(s){ return f(s.x) + ',' + f(s.y) + ',' + f(s.z); });
+    mk('GravitySensor', 'gravity', function(s){ return f(s.x) + ',' + f(s.y) + ',' + f(s.z); });
+    mk('LinearAccelerationSensor', 'linacc', function(s){ return f(s.x) + ',' + f(s.y) + ',' + f(s.z); });
+    mk('Gyroscope', 'gyro', function(s){ return f(s.x) + ',' + f(s.y) + ',' + f(s.z) + ' rad/s'; });
+    mk('RelativeOrientationSensor', 'ori', function(s){ var q = s.quaternion || []; return q.map(function(n){ return f(n); }).join(','); });
+  }
+
+  function tryPermission(){
+    try { if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission)
+            DeviceMotionEvent.requestPermission().then(function(r){ line('DeviceMotion perm: ' + r); }, function(e){ line('DM perm err ' + e.name); }); } catch (e) {}
+    try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission)
+            DeviceOrientationEvent.requestPermission().then(function(r){ line('DeviceOrientation perm: ' + r); }, function(e){ line('DO perm err ' + e.name); }); } catch (e) {}
+  }
+
+  // cache-busting reload (class selector: an id would add a window global and pollute the probe's own report)
+  document.querySelector('.refresh').addEventListener('click', function(){
+    location.replace(location.pathname + '?r=' + Date.now());
+  });
+
+  document.getElementById('go').addEventListener('click', function(){
+    this.textContent = 'Probing - now tilt it';
+    tryPermission();
+    if (!started) { started = true; startGeneric(); }
+  });
+
+  // ---- 3. status loop (rAF, not timers: timers can be throttled in the WebView) ----
+  var ball = document.getElementById('ball'), lastStatus = 0;
+  function frame(now){
+    if (now - lastStatus > 700 && started) {
+      lastStatus = now;
+      var parts = [];
+      Object.keys(t).forEach(function(k){
+        var age = t[k] ? Math.round(now - t[k]) : null;
+        parts.push(k + ':' + (age === null ? 'never' : (age < 2000 ? 'LIVE ' : 'STALE ') + vals[k]));
+      });
+      // one in-place status line at the end of the log
+      if (out.length && out[out.length-1].indexOf('STATUS') === 0) out.pop();
+      line('STATUS ' + parts.join(' | '));
+    }
+    // visual tilt test: drives the ball with whichever accel source is live
+    var v = (vals.accel || vals.devmotion || '').split(',');
+    if (v.length === 3) {
+      var ax = parseFloat(v[0]), ay = parseFloat(v[1]), az = parseFloat(v[2]);
+      var roll = Math.atan2(ax, Math.hypot(ay, az));        // Joshua Timothy's recommended form
+      ball.style.transform = 'translateX(' + Math.max(-150, Math.min(150, -roll * 200)) + 'px)';
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  staticReport();
+})();
+</script>
+</body>
+</html>

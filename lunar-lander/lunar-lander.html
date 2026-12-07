@@ -40,18 +40,59 @@
       button { font-family: inherit; touch-action: manipulation; }
 
       /* ---------- HUD ---------- */
+      /* Two-row HUD, laid out around the Charm camera notch
+         (keep-clear zone: x ~176–304, y 0–64 at 480px wide).
+         Row 1 (utility row) holds only side elements — the
+         back-to-hub link on the left and the icon buttons on the
+         right — with an empty spacer in the middle, so nothing
+         sits under the notch. Row 1 is tall enough (8px top
+         padding + 50px row + 8px gap = readouts start at y=66)
+         that every readout in row 2 is fully below the notch
+         zone. The Wind cell is always in row 2 with its space
+         reserved (visibility, not display) so it appearing at
+         level 3 causes no reflow. */
       #hud {
         display: flex;
+        flex-direction: column;
         align-items: stretch;
-        gap: 6px;
-        padding: 6px 6px;
+        gap: 8px;
+        padding: 8px 6px 6px;
         background: linear-gradient(180deg, rgba(13,22,40,.95), rgba(8,13,24,.92));
         border-bottom: 1px solid var(--panel-border);
         z-index: 5;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         width: 100%;
         max-width: 100%;
       }
+      .hud-row {
+        display: flex;
+        align-items: stretch;
+        gap: 6px;
+        width: 100%;
+        min-width: 0;
+      }
+      .hud-row-top {
+        align-items: center;
+        min-height: 50px;
+      }
+      .notch-spacer { flex: 1 1 auto; min-width: 16px; }
+      .hub-link {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-height: 38px; padding: 7px 13px;
+        background: rgba(255,255,255,0.04);
+        border: 1px solid rgba(120,180,255,0.28);
+        border-radius: 999px;
+        color: var(--ink);
+        font-size: 12px; font-weight: 700;
+        letter-spacing: 0.06em;
+        text-decoration: none;
+        white-space: nowrap;
+        flex: 0 0 auto;
+        cursor: pointer;
+      }
+      .hub-link:active { background: rgba(255,255,255,0.12); }
+      .hub-link:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+      #windCell { flex: 0 0 68px; min-width: 68px; }
       .hud-cell {
         display: flex;
         flex-direction: column;
@@ -95,7 +136,7 @@
         transition: width 0.1s linear;
       }
       #fuelBar.low { background: linear-gradient(90deg, #ff5f5f, var(--bad)); }
-      .hud-buttons { display: flex; gap: 6px; margin-left: auto; align-items: center; }
+      .hud-buttons { display: flex; gap: 6px; margin-left: 0; align-items: center; flex: 0 0 auto; }
       .icon-btn {
         width: 44px; height: 44px;
         display: inline-flex; align-items: center; justify-content: center;
@@ -163,11 +204,18 @@
         .refresh-btn.spinning svg { animation: none; }
       }
       @media (max-width: 560px) {
-        #hud { gap: 4px; padding: 5px 4px; }
+        /* Keep row 2 readouts below the notch (y >= 64) at Charm
+           width too: 6px top padding + 52px utility row + 8px gap
+           puts row 2 at y=66. */
+        #hud { gap: 8px; padding: 6px 4px; }
+        .hud-row { gap: 4px; }
+        .hud-row-top { min-height: 52px; }
+        .hub-link { min-height: 34px; padding: 6px 10px; font-size: 11px; }
         .hud-cell { padding: 3px 5px; border-radius: 6px; }
         .hud-cell .label { font-size: 8px; letter-spacing: 0.08em; }
         .hud-cell .value { font-size: 13px; line-height: 1.2; }
         #fuelCell { flex-basis: 58px; min-width: 48px; }
+        #windCell { flex-basis: 54px; min-width: 54px; }
         #leanCell .value { font-size: 12.5px; letter-spacing: -0.01em; }
         #dragHint { font-size: 9.5px; }
         .refresh-btn { min-height: 34px; padding: 6px 10px; font-size: 10px; gap: 5px; }
@@ -323,45 +371,51 @@
   <body>
 
     <div id="hud">
-      <div class="hud-cell">
-        <span class="label">Score</span>
-        <span class="value" id="hudScore">0</span>
+      <div class="hud-row hud-row-top">
+        <a class="hub-link" href="../fidget-games/" aria-label="Back to games hub">&larr; Games</a>
+        <div class="notch-spacer" aria-hidden="true"></div>
+        <div class="hud-buttons">
+          <button class="icon-btn" id="soundBtn" aria-label="Toggle sound" title="Sound">
+            <svg id="soundOnIcon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
+            <svg id="soundOffIcon" viewBox="0 0 24 24" style="display:none"><path d="M3 9v6h4l5 5V4L7 9H3zm13.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4-2.7-2.7z"/></svg>
+          </button>
+          <button class="icon-btn" id="pauseBtn" aria-label="Pause game" title="Pause">
+            <svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+          </button>
+          <button class="icon-btn" id="resetBtn" aria-label="Restart run" title="Restart run">
+            <svg viewBox="0 0 24 24"><path d="M12 5V1L6 7l6 6V9a6 6 0 1 1-6 6H4a8 8 0 1 0 8-10z"/></svg>
+          </button>
+        </div>
       </div>
-      <div class="hud-cell">
-        <span class="label">Level</span>
-        <span class="value" id="hudLevel">1</span>
-      </div>
-      <div class="hud-cell" id="fuelCell">
-        <span class="label">Fuel</span>
-        <div id="fuelBarOuter"><div id="fuelBar"></div></div>
-      </div>
-      <div class="hud-cell">
-        <span class="label">Altitude</span>
-        <span class="value" id="hudAlt">—</span>
-      </div>
-      <div class="hud-cell">
-        <span class="label">V / Speed</span>
-        <span class="value" id="hudV">—</span>
-      </div>
-      <div class="hud-cell">
-        <span class="label">H / Speed</span>
-        <span class="value" id="hudH">—</span>
-      </div>
-      <div class="hud-cell" id="windCell" style="display:none">
-        <span class="label">Wind</span>
-        <span class="value" id="hudWind">—</span>
-      </div>
-      <div class="hud-buttons">
-        <button class="icon-btn" id="soundBtn" aria-label="Toggle sound" title="Sound">
-          <svg id="soundOnIcon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
-          <svg id="soundOffIcon" viewBox="0 0 24 24" style="display:none"><path d="M3 9v6h4l5 5V4L7 9H3zm13.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4-2.7-2.7z"/></svg>
-        </button>
-        <button class="icon-btn" id="pauseBtn" aria-label="Pause game" title="Pause">
-          <svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
-        </button>
-        <button class="icon-btn" id="resetBtn" aria-label="Restart run" title="Restart run">
-          <svg viewBox="0 0 24 24"><path d="M12 5V1L6 7l6 6V9a6 6 0 1 1-6 6H4a8 8 0 1 0 8-10z"/></svg>
-        </button>
+      <div class="hud-row hud-row-main">
+        <div class="hud-cell">
+          <span class="label">Score</span>
+          <span class="value" id="hudScore">0</span>
+        </div>
+        <div class="hud-cell">
+          <span class="label">Level</span>
+          <span class="value" id="hudLevel">1</span>
+        </div>
+        <div class="hud-cell" id="fuelCell">
+          <span class="label">Fuel</span>
+          <div id="fuelBarOuter"><div id="fuelBar"></div></div>
+        </div>
+        <div class="hud-cell">
+          <span class="label">Altitude</span>
+          <span class="value" id="hudAlt">—</span>
+        </div>
+        <div class="hud-cell">
+          <span class="label">V / Speed</span>
+          <span class="value" id="hudV">—</span>
+        </div>
+        <div class="hud-cell">
+          <span class="label">H / Speed</span>
+          <span class="value" id="hudH">—</span>
+        </div>
+        <div class="hud-cell" id="windCell" style="visibility:hidden" aria-hidden="true">
+          <span class="label">Wind</span>
+          <span class="value" id="hudWind">—</span>
+        </div>
       </div>
     </div>
 
@@ -1251,7 +1305,11 @@
       function updateHUDStatic() {
         el("hudScore").textContent = score;
         el("hudLevel").textContent = level;
-        el("windCell").style.display = level >= 3 ? "" : "none";
+        // Wind space is always reserved in the layout; only its
+        // visibility flips at level 3, so nothing reflows mid-run.
+        var wc = el("windCell");
+        wc.style.visibility = level >= 3 ? "visible" : "hidden";
+        if (level >= 3) wc.removeAttribute("aria-hidden"); else wc.setAttribute("aria-hidden", "true");
       }
       function fmt(v) { return (v / 10).toFixed(1); }
       function updateHUDLive() {

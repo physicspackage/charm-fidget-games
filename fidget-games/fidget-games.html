@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Fidget Games</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f4f1ea;
+        --bg-panel: #fffdf8;
+        --ink: #1c1a16;
+        --ink-soft: #57534a;
+        --line: #ddd5c4;
+        --chip-bg: #ece7da;
+        --accent: #b3541e;
+        --shadow: 0 1px 2px rgba(28, 26, 22, .08), 0 6px 18px rgba(28, 26, 22, .07);
+        --c-lander: #b3541e;
+        --c-asteroids: #0e7490;
+        --c-dice: #2f7d4f;
+        --c-sudoku: #3f639e;
+        --c-snake: #5d8a1e;
+        --c-tornado: #64748b;
+        --c-maker: #8a5a1e;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #12100d;
+          --bg-panel: #1d1a16;
+          --ink: #f2ede3;
+          --ink-soft: #b3ab9c;
+          --line: #37312a;
+          --chip-bg: #2a251f;
+          --accent: #f59e4c;
+          --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 18px rgba(0, 0, 0, .35);
+          --c-lander: #f59e4c;
+          --c-asteroids: #38bdf8;
+          --c-dice: #4ade80;
+          --c-sudoku: #7aa5e0;
+          --c-snake: #a3d94e;
+          --c-tornado: #a8bdd0;
+          --c-maker: #e0b45c;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "IBM Plex Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 28px 18px 40px;
+      }
+      header { margin-bottom: 22px; }
+      h1 {
+        font-family: "Chakra Petch", "IBM Plex Sans", sans-serif;
+        font-size: clamp(30px, 7vw, 44px);
+        font-weight: 700;
+        letter-spacing: .01em;
+        margin: 0 0 6px;
+      }
+      .lede {
+        margin: 0;
+        font-size: 16px;
+        line-height: 1.45;
+        color: var(--ink-soft);
+        max-width: 34em;
+      }
+      .games {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      @media (min-width: 640px) {
+        .games { grid-template-columns: 1fr 1fr; }
+      }
+      .card {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        background: var(--bg-panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 16px;
+        text-decoration: none;
+        color: inherit;
+        box-shadow: var(--shadow);
+        min-height: 44px;
+        transition: border-color .15s ease, transform .15s ease;
+      }
+      .card:hover, .card:focus-visible {
+        border-color: var(--game, var(--accent));
+        transform: translateY(-1px);
+        outline: none;
+      }
+      .card:active { transform: translateY(0); }
+      .icon {
+        flex: 0 0 auto;
+        width: 52px;
+        height: 52px;
+        border-radius: 8px;
+        background: var(--chip-bg);
+        display: grid;
+        place-items: center;
+        color: var(--game, var(--accent));
+      }
+      .icon svg { width: 34px; height: 34px; display: block; }
+      .body { flex: 1 1 auto; min-width: 0; }
+      .name {
+        font-family: "Chakra Petch", "IBM Plex Sans", sans-serif;
+        font-size: 20px;
+        font-weight: 600;
+        margin: 1px 0 4px;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .go {
+        font-family: "IBM Plex Sans", sans-serif;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--game, var(--accent));
+        white-space: nowrap;
+      }
+      .desc {
+        margin: 0 0 10px;
+        font-size: 14.5px;
+        line-height: 1.45;
+        color: var(--ink-soft);
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .chip {
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1;
+        padding: 6px 9px;
+        border-radius: 999px;
+        background: var(--chip-bg);
+        color: var(--ink-soft);
+        white-space: nowrap;
+      }
+      .maker { margin-top: 14px; }
+      footer {
+        margin-top: 24px;
+        font-size: 13.5px;
+        color: var(--ink-soft);
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>Fidget Games</h1>
+        <p class="lede">Every game built for the Charm, in one place. Tap a card to jump straight in — and hop back here whenever you want to switch.</p>
+      </header>
+
+      <ul class="games">
+        <li>
+          <a class="card" style="--game: var(--c-lander)" href="../lunar-lander/">
+            <span class="icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 8h14l3 12H14z" />
+                <path d="M14 20l-5 14M34 20l5 14M9 34h7M32 34h7" />
+                <path d="M20 28c1.5 3 2.5 5 4 9 1.5-4 2.5-6 4-9" />
+                <path d="M6 42h36" stroke-dasharray="3 5" />
+              </svg>
+            </span>
+            <span class="body">
+              <span class="name">Lunar Lander <span class="go">Play →</span></span>
+              <p class="desc">Moon gravity is pulling you down and the fuel is finite. Set the lander down gently, upright, on a lit pad — three pads, three landers, and it gets harder every level.</p>
+              <span class="controls">
+                <span class="chip">Tilt to lean</span>
+                <span class="chip">Tip forward = engine</span>
+                <span class="chip">Touch buttons too</span>
+              </span>
+            </span>
+          </a>
+        </li>
+
+        <li>
+          <a class="card" style="--game: var(--c-asteroids)" href="../asteroids/">
+            <span class="icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 34l6-16 6 16-6-4z" />
+                <path d="M33 10l6 2 3 6-2 6-7 1-5-5 1-7z" />
+                <circle cx="36" cy="17" r="1.6" fill="currentColor" stroke="none" />
+                <path d="M8 10h.01M12 42h.01M42 34h.01" stroke-width="3.4" />
+              </svg>
+            </span>
+            <span class="body">
+              <span class="name">Asteroids <span class="go">Play →</span></span>
+              <p class="desc">Blast the rocks before they blast you. Big rocks split into smaller ones — clear the whole wave to move on. Three ships per game.</p>
+              <span class="controls">
+                <span class="chip">Tilt forward = thrust</span>
+                <span class="chip">On-screen turn &amp; fire</span>
+                <span class="chip">Keyboard works too</span>
+              </span>
+            </span>
+          </a>
+        </li>
+
+        <li>
+          <a class="card" style="--game: var(--c-dice)" href="../dice-roller/">
+            <span class="icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="30" height="30" rx="6" />
+                <circle cx="18" cy="18" r="2.4" fill="currentColor" stroke="none" />
+                <circle cx="30" cy="30" r="2.4" fill="currentColor" stroke="none" />
+                <circle cx="30" cy="18" r="2.4" fill="currentColor" stroke="none" />
+                <circle cx="18" cy="30" r="2.4" fill="currentColor" stroke="none" />
+                <circle cx="24" cy="24" r="2.4" fill="currentColor" stroke="none" />
+              </svg>
+            </span>
+            <span class="body">
+              <span class="name">Dice Roller <span class="go">Play →</span></span>
+              <p class="desc">Real 3D dice on the felt — every die is its true shape, from the d4 tetrahedron to the d20 icosahedron, tumbling with real physics and settling flat.</p>
+              <span class="controls">
+                <span class="chip">Shake to roll all</span>
+                <span class="chip">Tap a die to re-roll it</span>
+                <span class="chip">d4 · d6 · d8 · d10 · d12 · d20</span>
+              </span>
+            </span>
+          </a>
+        </li>
+
+        <li>
+          <a class="card" style="--game: var(--c-snake)" href="../snake/">
+            <span class="icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 38h16a6 6 0 0 0 6-6v-6a6 6 0 0 1 6-6h4" />
+                <circle cx="42" cy="20" r="3.4" />
+                <circle cx="14" cy="12" r="4" />
+                <path d="M14 8V5M11 6l3 2 3-2" />
+              </svg>
+            </span>
+            <span class="body">
+              <span class="name">Snake <span class="go">Play →</span></span>
+              <p class="desc">The classic, on a 20×20 board. Eat apples for 10 points each and grow — it speeds up gently as you get longer, and the run ends on a wall or your own tail.</p>
+              <span class="controls">
+                <span class="chip">Gentle tilt steering</span>
+                <span class="chip">Invert-tilt option</span>
+                <span class="chip">Arrow buttons on all four edges</span>
+              </span>
+            </span>
+          </a>
+        </li>
+
+        <li>
+          <a class="card" style="--game: var(--c-sudoku)" href="../sudoku/">
+            <span class="icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="8" y="8" width="32" height="32" rx="2" />
+                <path d="M18.7 8v32M29.3 8v32M8 18.7h32M8 29.3h32" stroke-width="1.4" />
+                <path d="M24 8v32M8 24h32" stroke-width="2.6" />
+                <text x="13.3" y="17" font-size="8" fill="currentColor" stroke="none" font-family="inherit" font-weight="600" text-anchor="middle">5</text>
+                <text x="34.7" y="38" font-size="8" fill="currentColor" stroke="none" font-family="inherit" font-weight="600" text-anchor="middle">9</text>
+              </svg>
+            </span>
+            <span class="body">
+              <span class="name">Sudoku <span class="go">Play →</span></span>
+              <p class="desc">A quiet puzzle for idle hands. Fill the 9×9 grid so every row, column, and box holds 1–9 — with a timer, mistake count, notes, and hints when you're stuck.</p>
+              <span class="controls">
+                <span class="chip">Easy · Medium · Hard</span>
+                <span class="chip">Notes &amp; hints</span>
+                <span class="chip">Undo</span>
+              </span>
+            </span>
+          </a>
+        </li>
+
+        <li>
+          <a class="card" style="--game: var(--c-tornado)" href="../tornado-fidget/">
+            <span class="icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 8h28M14 16h22M18 24h15M21 32h9M23 40h5" />
+                <path d="M6 42c6-2 10 1 16 0s10-2 14 0" stroke-dasharray="3 4" />
+              </svg>
+            </span>
+            <span class="body">
+              <span class="name">Tornado Fidget <span class="go">Play →</span></span>
+              <p class="desc">No score, no losing — just a storm to stir. Watch the winds climb the EF scale, catch the debris, and fling it back into the funnel.</p>
+              <span class="controls">
+                <span class="chip">Shake to stir the storm</span>
+                <span class="chip">Catch &amp; fling debris</span>
+                <span class="chip">Live wind readout</span>
+              </span>
+            </span>
+          </a>
+        </li>
+      </ul>
+
+      <a class="card maker" style="--game: var(--c-maker)" href="https://github.com/physicspackage/charm-fidget-games/blob/main/HOW-TO-MAKE-A-FIDGET-GAME.md">
+        <span class="icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M30 8a9 9 0 0 0-8.6 11.6L8 33a4.2 4.2 0 0 0 6 6l13.4-13.4A9 9 0 0 0 39 17l-6.2 6.2-4.2-1.4-1.4-4.2z" />
+          </svg>
+        </span>
+        <span class="body">
+          <span class="name">Make your own <span class="go">Read the guide ↗</span></span>
+          <p class="desc">Everything we know about building a Charm fidget game — screen size, tilt sensors, and the traps to avoid.</p>
+          <span class="controls">
+            <span class="chip">Guide on GitHub</span>
+            <span class="chip">For builders &amp; AIs</span>
+          </span>
+        </span>
+      </a>
+
+      <footer>
+        Tilt controls wake up on the first tap inside each game — the sensor zeroes to however you're holding the Charm when you start.
+      </footer>
+    </div>
+  </body>
+</html>

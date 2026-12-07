@@ -120,6 +120,23 @@
       .hud .refresh-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       .hud .refresh-btn.spinning svg { animation: refresh-spin 0.7s linear infinite; }
       .hud .refresh-btn[disabled] { opacity: 0.75; }
+      .hud .hub-btn {
+        margin-top: 6px;
+        display: inline-flex; align-items: center; gap: 6px;
+        min-height: 32px; padding: 5px 11px;
+        background: var(--btn-bg);
+        border: 1px solid var(--btn-border);
+        border-radius: 999px;
+        color: var(--ink);
+        font-family: inherit;
+        font-size: 11px; font-weight: 700;
+        letter-spacing: 0.12em; text-transform: uppercase;
+        text-decoration: none;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .hud .hub-btn:active { background: var(--btn-bg-active); }
+      .hud .hub-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       @keyframes refresh-spin { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) {
         .hud .refresh-btn.spinning svg { animation: none; }
@@ -245,6 +262,7 @@
       <div class="score-block">
         <div class="label">Score</div>
         <div class="score" id="score">0</div>
+        <a class="hub-btn" href="../fidget-games/" aria-label="Back to games hub">← Games</a>
       </div>
       <div class="right">
         <div class="lives" id="lives" aria-label="Ships remaining"></div>
@@ -263,9 +281,9 @@
         <div class="panel">
           <h1 id="ov-title">ASTEROIDS</h1>
           <div class="final-score hidden" id="ov-final"></div>
-          <p id="ov-text">Blast the rocks before they blast you. Big rocks split into smaller ones — clear the whole wave to move on. Three ships per game. On the Charm, START records how you're holding it — tip it slightly forward (top edge away from you) to thrust, and ease back to your hold to cut the engine.</p>
+          <p id="ov-text">Blast the rocks before they blast you. Big rocks split into smaller ones — clear the whole wave to move on. Three ships per game. On the Charm, START records how you're holding it — tip it slightly forward (top edge away from you) to thrust, ease back to your hold to cut the engine, and lean it left or right to turn.</p>
           <button class="big-btn" id="start-btn" type="button">▶ START</button>
-          <div class="keys-hint">Keyboard: ← → turn · ↑ thrust · Space fire<br />Charm: tilt fwd = thrust · the THRUST button still works too</div>
+          <div class="keys-hint">Keyboard: ← → turn · ↑ thrust · Space fire<br />Charm: tilt fwd = thrust · lean ← → = turn · buttons still work too</div>
         </div>
       </div>
     </main>
@@ -681,6 +699,18 @@
         // ship steering
         if (keys.left) ship.a -= 4.4 * dt;
         if (keys.right) ship.a += 4.4 * dt;
+        // Tilt steering (Charm): tiltSample.x is the shaped lateral
+        // value from TiltInput.read() — x = -shape(rollS). Leaning the
+        // Charm left makes roll positive (gravity shifts onto +x), so
+        // x comes out negative; leaning right makes x positive. The
+        // ship angle grows clockwise on canvas (left turn = angle
+        // down, right turn = angle up, matching the buttons above),
+        // so adding x * rate turns left for a left lean and right
+        // for a right lean, at the same 4.4 rad/s full-tilt rate.
+        // Buttons/keyboard still apply on top as overrides.
+        if (tiltSample.source === "tilt" && tiltSample.x) {
+          ship.a += tiltSample.x * 4.4 * dt;
+        }
         ship.thrusting = keys.thrust || tiltThrustOn;
         if (ship.thrusting) {
           ship.vx += Math.cos(ship.a) * 300 * dt;

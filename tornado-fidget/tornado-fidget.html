@@ -3,12 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
     <title>Tornado Fidget</title>
     <style>
       button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
       * { box-sizing: border-box; }
+      html { color-scheme: dark; }
       html, body { height: 100%; }
       body {
         margin: 0;
@@ -113,10 +114,28 @@
       @media (prefers-reduced-motion: reduce) {
         #refreshBtn.spinning svg { animation: none; }
       }
-      @media (prefers-color-scheme: light) {
-        body { background: #39424f; }
-        .chip, .hint { background: rgba(20, 26, 36, 0.5); }
+      #gamesBtn {
+        position: fixed;
+        z-index: 4;
+        left: 0.75rem;
+        top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.2rem);
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        padding: 0.55rem 0.95rem;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        background: rgba(10, 14, 22, 0.55);
+        backdrop-filter: blur(6px);
+        color: #eef2f7;
+        font: inherit;
+        font-weight: 600;
+        font-size: 0.9rem;
+        text-decoration: none;
+        cursor: pointer;
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
       }
+      #gamesBtn:active { transform: scale(0.96); }
       @media (max-width: 560px) {
         .hint { font-size: 0.76rem; max-width: calc(100vw - 9.5rem); white-space: normal; text-align: center; left: 0.75rem; transform: none; }
       }
@@ -130,6 +149,8 @@
       <span>Winds <b id="windMph">112</b> mph</span>
       <span id="efTag">EF2</span>
     </div>
+
+    <a id="gamesBtn" href="../fidget-games/" aria-label="Back to the fidget games hub">&larr; Games</a>
 
     <p class="hint">Catch the debris and fling it &middot; shake the charm to stir the storm</p>
     <button id="refreshBtn" type="button" aria-label="Reload the page fresh, bypassing the cache">
