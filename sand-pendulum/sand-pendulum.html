@@ -595,5 +595,37 @@
       });
       requestAnimationFrame(frame);
     </script>
+    <script>
+      "use strict";
+      // Screen Wake Lock: keep the display awake while playing.
+      // Invisible by design — no UI, fails silently where unsupported.
+      (function () {
+        var sentinel = null;
+        var wanted = false;
+        function requestWakeLock() {
+          if (!("wakeLock" in navigator)) return;
+          if (document.visibilityState !== "visible") return;
+          if (sentinel && !sentinel.released) return;
+          try {
+            var p = navigator.wakeLock.request("screen");
+            if (p && typeof p.then === "function") {
+              p.then(function (lock) {
+                sentinel = lock;
+                wanted = true;
+                lock.addEventListener("release", function () {
+                  if (sentinel === lock) sentinel = null;
+                });
+              }).catch(function () { /* not granted — stay silent */ });
+            }
+          } catch (err) { /* unsupported / not allowed — stay silent */ }
+        }
+        ["pointerdown", "touchstart", "click", "keydown"].forEach(function (evt) {
+          window.addEventListener(evt, requestWakeLock, { passive: true });
+        });
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible" && wanted) requestWakeLock();
+        });
+      })();
+    </script>
   </body>
 </html>

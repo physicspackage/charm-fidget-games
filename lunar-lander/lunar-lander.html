@@ -591,6 +591,33 @@
       })();
     </script>
     <script>
+      /* Screen wake lock — keep the Charm screen awake during play so
+         the game doesn't drop to the lock screen mid-run. The API
+         requires a user gesture, so request on the first interaction
+         (and on later ones if the sentinel was released), and
+         re-request whenever the page becomes visible again, since
+         the browser auto-releases the lock when the tab hides.
+         Everything is feature-detected and rejection-safe: browsers
+         without the API (or that refuse the request) just skip it. */
+      (function () {
+        if (!("wakeLock" in navigator)) return;
+        var sentinel = null;
+        function request() {
+          if (sentinel || document.visibilityState !== "visible") return;
+          navigator.wakeLock.request("screen").then(function (lock) {
+            sentinel = lock;
+            sentinel.addEventListener("release", function () { sentinel = null; });
+          }).catch(function () { /* refused or unsupported — play on without it */ });
+        }
+        ["pointerdown", "touchstart", "click", "keydown"].forEach(function (evt) {
+          document.addEventListener(evt, request, { passive: true });
+        });
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") request();
+        });
+      })();
+    </script>
+    <script>
       /* TiltInput — Chief's drop-in tilt reader (CHARM_SPACES_GUIDE.md
          section 4), inlined verbatim. Generic Sensor API Accelerometer
          in the Charm WebView; delivers nothing until the first touch,

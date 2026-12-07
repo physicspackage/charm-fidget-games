@@ -394,5 +394,40 @@
         Tilt controls wake up on the first tap inside each game — the sensor zeroes to however you're holding the Charm when you start.
       </footer>
     </div>
+
+    <script>
+      // Screen Wake Lock: keep the Charm from dropping to its lock screen
+      // while this hub is open. Requested on the first user gesture (the API
+      // requires one), re-requested whenever the page becomes visible again,
+      // since the lock releases automatically when the tab is hidden.
+      // Fails silently on browsers without the API.
+      (function () {
+        var wakeLock = null;
+
+        async function requestWakeLock() {
+          if (!("wakeLock" in navigator)) return;
+          if (document.visibilityState !== "visible") return;
+          try {
+            wakeLock = await navigator.wakeLock.request("screen");
+            wakeLock.addEventListener("release", function () {
+              wakeLock = null;
+            });
+          } catch (err) {
+            wakeLock = null;
+          }
+        }
+
+        var gestures = ["pointerdown", "touchstart", "click", "keydown"];
+        gestures.forEach(function (type) {
+          document.addEventListener(type, requestWakeLock, { passive: true });
+        });
+
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") {
+            requestWakeLock();
+          }
+        });
+      })();
+    </script>
   </body>
 </html>

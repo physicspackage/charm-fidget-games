@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <!-- Bugs is defined by its blank white screen, so it stays light
          even when the system is in dark mode. -->
     <meta name="color-scheme" content="light" />
@@ -11,13 +11,31 @@
     <style>
       button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
       * { box-sizing: border-box; }
-      html, body { height: 100%; }
+      html, body {
+        height: 100%;
+        height: 100dvh;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+      }
+      html {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+      }
       body {
         margin: 0;
         font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif;
         background: #ffffff;
         color: #221c18;
         overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        height: 100dvh;
         -webkit-user-select: none;
         user-select: none;
         -webkit-tap-highlight-color: transparent;
@@ -25,6 +43,12 @@
       #stage {
         position: fixed;
         inset: 0;
+        width: 100%;
+        height: 100%;
+        height: 100dvh;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
         background: #ffffff;
       }
       canvas#view {
@@ -34,6 +58,8 @@
         height: 100%;
         display: block;
         touch-action: none;
+        overscroll-behavior: none;
+        overflow: hidden;
         cursor: pointer;
         outline: none;
       }
@@ -590,6 +616,66 @@
         if (e.key === "c" || e.key === "C") clearBtn.click();
         if (e.key === "-" || e.key === "_") setCap(cap - 5);
         if (e.key === "=" || e.key === "+") setCap(cap + 5);
+      });
+
+      // ---------- scroll lock (Charm: no scroll / bounce / pan) ----------
+      // The white must never scroll, bounce, or pull-to-refresh when
+      // tapped or dragged. Tap-to-swarm uses pointerdown, so blocking
+      // touchmove/wheel here does not break it — taps and button
+      // clicks still fire normally.
+      function preventScroll(e) {
+        if (e.cancelable) e.preventDefault();
+      }
+      document.addEventListener("touchmove", preventScroll, { passive: false });
+      document.addEventListener("wheel", preventScroll, { passive: false });
+      document.addEventListener("gesturestart", preventScroll, { passive: false });
+      document.addEventListener("gesturechange", preventScroll, { passive: false });
+      stage.addEventListener("touchmove", preventScroll, { passive: false });
+      view.addEventListener("touchmove", preventScroll, { passive: false });
+      // If anything does manage to scroll, snap straight back to 0,0.
+      window.addEventListener("scroll", function () {
+        if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+      }, { passive: true });
+
+      // ---------- screen wake lock ----------
+      // Keep the screen awake during play so the Charm doesn't drop
+      // to its lock screen mid-game. Requested on the first user
+      // gesture (the API requires one) and re-requested whenever the
+      // page becomes visible again after the system releases it.
+      // Unsupported environments fail silently — no UI, no errors.
+      var wakeLockSentinel = null;
+      var wakeLockWanted = false;
+      var wakeLockRequesting = false;
+      function requestWakeLock() {
+        if (!("wakeLock" in navigator) || !navigator.wakeLock) return;
+        if (document.visibilityState === "hidden") return;
+        if (wakeLockSentinel || wakeLockRequesting) return;
+        wakeLockRequesting = true;
+        try {
+          navigator.wakeLock.request("screen").then(function (sentinel) {
+            wakeLockRequesting = false;
+            wakeLockSentinel = sentinel;
+            sentinel.addEventListener("release", function () {
+              if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+            });
+          }).catch(function () {
+            wakeLockRequesting = false;
+            wakeLockSentinel = null;
+          });
+        } catch (e) {
+          wakeLockRequesting = false;
+        }
+      }
+      function wakeLockOnGesture() {
+        wakeLockWanted = true;
+        requestWakeLock();
+      }
+      document.addEventListener("pointerdown", wakeLockOnGesture, { passive: true });
+      document.addEventListener("touchstart", wakeLockOnGesture, { passive: true });
+      document.addEventListener("click", wakeLockOnGesture, { passive: true });
+      document.addEventListener("keydown", wakeLockOnGesture);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible" && wakeLockWanted) requestWakeLock();
       });
 
       // ---------- boot ----------

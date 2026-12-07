@@ -752,5 +752,40 @@
       resize();
       requestAnimationFrame(frame);
     </script>
+    <script>
+      /* Screen Wake Lock — keep the Charm screen awake during play.
+         Requested on first user gesture; re-requested when the page
+         becomes visible again (the lock is auto-released on hide).
+         Unsupported environments fail silently. No visible UI. */
+      (function () {
+        if (!("wakeLock" in navigator) || !navigator.wakeLock) return;
+        var sentinel = null;
+        var requesting = false;
+        function requestWakeLock() {
+          if (requesting) return;
+          if (sentinel && !sentinel.released) return;
+          if (document.visibilityState && document.visibilityState !== "visible") return;
+          requesting = true;
+          try {
+            var p = navigator.wakeLock.request("screen");
+            if (!p || typeof p.then !== "function") { requesting = false; return; }
+            p.then(function (lock) {
+              requesting = false;
+              sentinel = lock;
+              if (sentinel && sentinel.addEventListener) {
+                sentinel.addEventListener("release", function () { sentinel = null; });
+              }
+            }).catch(function () { requesting = false; sentinel = null; });
+          } catch (e) { requesting = false; }
+        }
+        var gestures = ["pointerdown", "touchstart", "click", "keydown"];
+        for (var i = 0; i < gestures.length; i++) {
+          document.addEventListener(gestures[i], requestWakeLock, { passive: true });
+        }
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") requestWakeLock();
+        });
+      })();
+    </script>
   </body>
 </html>

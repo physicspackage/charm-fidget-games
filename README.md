@@ -21,10 +21,15 @@ person or another AI can read it and write a working game.
 - **Asteroids** (`asteroids/asteroids.html`) — Vector-style Asteroids. Rocks split large to medium to small for 20/50/100 points, three lives with safe respawn, escalating waves, and an extra ship every 10,000 points. Tilt to steer and thrust, or use the buttons.
 - **Dice Roller** (`dice-roller/dice-roller.html`) — True-shape 3D dice (d4, d6, d8, d10, d12, d20) on a green felt tray. Tap a die to re-roll just it, or shake the Charm to roll, with totals, averages, and a roll history.
 - **Snake** (`snake/snake.html`) — Classic Snake on a 20×20 board. Steer by tilting, with big arrow buttons on all four screen edges and drag as fallbacks, plus an invert toggle for tilt direction.
+- **Sand Pendulum** (`sand-pendulum/sand-pendulum.html`) — Drag the brass bob back and let it swing, carving rosette patterns into the sand as it slowly precesses. Tilt to keep it swinging, switch the sand color without losing the pattern, and smooth the sand to start clean.
+- **Bugs** (`bugs/bugs.html`) — A blank white screen until you tap: a swarm of ants pours in from the edges to that spot, touches it, then jitters and wanders until they drift off the edge and it's white again. Tap somewhere new and the bugs still out there head for it, topped back up to a configurable maximum.
 
 ## How to play
 
 Clone the repo and open any game's `.html` file in a browser — that's it.
+Or open the hub (`fidget-games/fidget-games.html`) for a card list of every
+game, and tap through to the one you want; each game has a back button that
+returns to the hub.
 The games were designed for a small touch screen (big buttons, no keyboard
 needed), and they also work with a mouse and keyboard on desktop.
 

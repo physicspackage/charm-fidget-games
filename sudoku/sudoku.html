@@ -569,6 +569,37 @@
           lastTouchTarget = e.target;
         }, { passive: false });
 
+        // ---------- Screen wake lock (keep the screen on while playing) ----------
+        var wakeLockSentinel = null;
+        var wakeLockWanted = false;
+        function requestWakeLock() {
+          if (!("wakeLock" in navigator)) return;
+          if (wakeLockSentinel && !wakeLockSentinel.released) return;
+          navigator.wakeLock.request("screen").then(function (sentinel) {
+            wakeLockSentinel = sentinel;
+            sentinel.addEventListener("release", function () {
+              wakeLockSentinel = null;
+              // The browser releases the lock when the page is hidden;
+              // re-acquire when it becomes visible again (below).
+              if (document.visibilityState === "visible" && wakeLockWanted) requestWakeLock();
+            });
+          }).catch(function () {
+            // Unsupported or not allowed right now — fail silently and
+            // try again on the next user gesture.
+            wakeLockSentinel = null;
+          });
+        }
+        function armWakeLock() {
+          wakeLockWanted = true;
+          requestWakeLock();
+        }
+        ["pointerdown", "touchstart", "click", "keydown"].forEach(function (evt) {
+          document.addEventListener(evt, armWakeLock, { passive: true });
+        });
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible" && wakeLockWanted) requestWakeLock();
+        });
+
         // ---------- Sudoku engine ----------
         function shuffled(arr) {
           var a = arr.slice();

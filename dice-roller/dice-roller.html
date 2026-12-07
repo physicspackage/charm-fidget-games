@@ -294,6 +294,47 @@ button{touch-action:manipulation}
   document.addEventListener('wheel', function(e){ if(e.ctrlKey) block(e); }, {passive:false});
 })();
 
+/* Screen wake lock: keep the display awake while playing so the game
+   doesn't drop to the lock screen mid-play. Acquired on first user
+   gesture, re-acquired when the page becomes visible again. Fails
+   silently where the API is unsupported. No UI. */
+(function(){
+  if(!('wakeLock' in navigator)) return;
+  var sentinel = null;
+  var wanted = false;
+  var requesting = false;
+  function request(){
+    if(!wanted || sentinel || requesting) return;
+    requesting = true;
+    try{
+      var p = navigator.wakeLock.request('screen');
+      if(p && typeof p.then === 'function'){
+        p.then(function(s){
+          requesting = false;
+          sentinel = s;
+          if(sentinel && sentinel.addEventListener){
+            sentinel.addEventListener('release', function(){ if(sentinel === s) sentinel = null; });
+          }
+        }).catch(function(){ requesting = false; sentinel = null; });
+      } else {
+        requesting = false;
+      }
+    }catch(e){ requesting = false; sentinel = null; }
+  }
+  function onGesture(){
+    wanted = true;
+    request();
+  }
+  ['pointerdown','touchstart','click','keydown'].forEach(function(ev){
+    document.addEventListener(ev, onGesture, {passive:true});
+  });
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible' && wanted){
+      request();
+    }
+  });
+})();
+
 (function(){
   var count = 2, sides = 6;
   var results = [], history = [], totalRolls = 0, sumTotals = 0;

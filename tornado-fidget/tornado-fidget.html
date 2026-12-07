@@ -765,5 +765,34 @@
       }
       requestAnimationFrame(frame);
     </script>
+    <script>
+      "use strict";
+      /* ---------- screen wake lock: keep the display awake while playing ---------- */
+      (function () {
+        var wakeLockSentinel = null;
+
+        function requestWakeLock() {
+          if (!("wakeLock" in navigator)) return;
+          if (wakeLockSentinel && !wakeLockSentinel.released) return;
+          navigator.wakeLock.request("screen").then(function (sentinel) {
+            wakeLockSentinel = sentinel;
+            sentinel.addEventListener("release", function () {
+              if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+            });
+          }).catch(function () {
+            /* Unsupported or not allowed right now: fail silently. */
+          });
+        }
+
+        var gestureEvents = ["pointerdown", "touchstart", "click", "keydown"];
+        for (var i = 0; i < gestureEvents.length; i++) {
+          document.addEventListener(gestureEvents[i], requestWakeLock, { passive: true });
+        }
+
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") requestWakeLock();
+        });
+      })();
+    </script>
   </body>
 </html>
