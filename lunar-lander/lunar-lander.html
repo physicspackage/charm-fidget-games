@@ -359,6 +359,38 @@
         padding: 16px 40px;
         font-size: 19px;
       }
+      /* Result dialog (touchdown / crash / game over all share this
+         overlay): same fix as the start screen. The NEXT / TRY AGAIN /
+         NEW RUN button lives outside the panel, pinned under it inside
+         the stage, so it can never be pushed off the bottom or hidden
+         behind the touch controls. The panel shrinks to whatever stage
+         height is left and its body scrolls (touch) when the score
+         breakdown runs long, instead of the whole dialog growing past
+         the HUD at the top and the controls at the bottom. */
+      #resultOverlay { flex-direction: column; gap: 12px; }
+      #resultOverlay .panel {
+        flex: 0 1 auto; min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
+        overscroll-behavior: contain;
+      }
+      #resultBtn {
+        flex: 0 0 auto;
+        margin-top: 0;
+        min-width: min(320px, 84vw);
+        min-height: 60px;
+        padding: 14px 36px;
+        font-size: 17px;
+      }
+      @media (max-width: 560px) {
+        /* Charm: keep the dialog inside the ~48px corner-safe side
+           insets, and trim the panel padding so more of the score
+           breakdown fits before the panel has to scroll. */
+        #resultOverlay { padding: 12px 48px; }
+        #resultOverlay .panel { padding: 18px 16px 14px; }
+        #resultBtn { min-width: 0; width: 100%; }
+      }
       .lives-line { font-size: 13px; color: var(--dim); margin-top: 10px; letter-spacing: 0.2em; }
       .lives-line .on { color: var(--accent); }
       .lives-line .off { color: rgba(255,255,255,0.18); }
@@ -503,8 +535,8 @@
           <p id="resultText"></p>
           <div class="score-break" id="scoreBreak"></div>
           <div class="lives-line" id="livesLine"></div>
-          <button class="big-btn" id="resultBtn">NEXT</button>
         </div>
+        <button class="big-btn" id="resultBtn">NEXT</button>
       </div>
 
       <div class="overlay hidden" id="pauseOverlay">
