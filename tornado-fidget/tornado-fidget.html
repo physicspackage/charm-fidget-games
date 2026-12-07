@@ -50,7 +50,7 @@
         background: #ffd23e;
         box-shadow: 0 0 8px rgba(255, 210, 62, 0.9);
       }
-      #windChip { top: max(0.75rem, env(safe-area-inset-top)); left: 0.75rem; }
+      #windChip { top: max(1.6rem, env(safe-area-inset-top)); left: max(2.75rem, env(safe-area-inset-left)); }
       #windChip b { font-variant-numeric: tabular-nums; font-weight: 700; }
       #efTag { color: #ffd23e; font-weight: 700; }
       .hint {
@@ -58,7 +58,7 @@
         z-index: 3;
         left: 50%;
         transform: translateX(-50%);
-        bottom: max(0.9rem, env(safe-area-inset-bottom));
+        bottom: max(1.4rem, env(safe-area-inset-bottom));
         padding: 0.45rem 0.9rem;
         border-radius: 999px;
         background: rgba(10, 14, 22, 0.45);
@@ -71,8 +71,8 @@
       #shakeBtn {
         position: fixed;
         z-index: 4;
-        right: 0.75rem;
-        bottom: max(0.75rem, env(safe-area-inset-bottom));
+        right: max(2.75rem, env(safe-area-inset-right));
+        bottom: max(1.75rem, env(safe-area-inset-bottom));
         min-height: 44px;
         padding: 0.6rem 1.1rem;
         border-radius: 999px;
@@ -89,8 +89,8 @@
       #refreshBtn {
         position: fixed;
         z-index: 4;
-        top: max(0.75rem, env(safe-area-inset-top));
-        right: 0.75rem;
+        top: max(1.6rem, env(safe-area-inset-top));
+        right: max(2.75rem, env(safe-area-inset-right));
         min-height: 44px;
         display: flex;
         align-items: center;
@@ -117,8 +117,8 @@
       #gamesBtn {
         position: fixed;
         z-index: 4;
-        left: 0.75rem;
-        top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.2rem);
+        left: max(2.75rem, env(safe-area-inset-left));
+        top: calc(max(1.6rem, env(safe-area-inset-top)) + 3.1rem);
         min-height: 44px;
         display: inline-flex;
         align-items: center;
@@ -137,7 +137,7 @@
       }
       #gamesBtn:active { transform: scale(0.96); }
       @media (max-width: 560px) {
-        .hint { font-size: 0.76rem; max-width: calc(100vw - 9.5rem); white-space: normal; text-align: center; left: 0.75rem; transform: none; }
+        .hint { font-size: 0.76rem; max-width: calc(100vw - 13.5rem); white-space: normal; text-align: center; left: max(2.75rem, env(safe-area-inset-left)); transform: none; }
       }
     </style>
   </head>

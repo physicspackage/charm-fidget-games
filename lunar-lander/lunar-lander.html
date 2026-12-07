@@ -207,15 +207,25 @@
         /* Keep row 2 readouts below the notch (y >= 64) at Charm
            width too: 6px top padding + 52px utility row + 8px gap
            puts row 2 at y=66. */
+        /* Charm corner clearance: the screen's corners curve hard,
+           so anything flush with the left/right edges gets clipped
+           (the back-to-games pill, the SCORE cell, the LEAN label).
+           The utility row sits highest, deepest in the corner curve,
+           so it takes the full ~44px inset; the readout row and the
+           LEAN row sit lower where the edge has straightened out, so
+           a smaller inset plus slightly tighter cells keeps every
+           label fully on screen. */
         #hud { gap: 8px; padding: 6px 4px; }
         .hud-row { gap: 4px; }
-        .hud-row-top { min-height: 52px; }
+        .hud-row-top { min-height: 52px; padding: 0 42px; }
+        .hud-row-main { gap: 3px; padding: 0 18px; }
+        #hud2 { padding: 4px 24px; }
         .hub-link { min-height: 34px; padding: 6px 10px; font-size: 11px; }
-        .hud-cell { padding: 3px 5px; border-radius: 6px; }
-        .hud-cell .label { font-size: 8px; letter-spacing: 0.08em; }
-        .hud-cell .value { font-size: 13px; line-height: 1.2; }
-        #fuelCell { flex-basis: 58px; min-width: 48px; }
-        #windCell { flex-basis: 54px; min-width: 54px; }
+        .hud-cell { padding: 3px 4px; border-radius: 6px; }
+        .hud-cell .label { font-size: 8px; letter-spacing: 0.06em; }
+        .hud-cell .value { font-size: 12.5px; line-height: 1.2; }
+        #fuelCell { flex-basis: 52px; min-width: 44px; }
+        #windCell { flex-basis: 50px; min-width: 50px; }
         #leanCell .value { font-size: 12.5px; letter-spacing: -0.01em; }
         #dragHint { font-size: 9.5px; }
         .refresh-btn { min-height: 34px; padding: 6px 10px; font-size: 10px; gap: 5px; }
@@ -365,6 +375,19 @@
       @media (min-width: 760px) {
         #controls { justify-content: center; }
         .ctl-btn { max-width: 210px; }
+      }
+      @media (max-width: 560px) {
+        /* Charm corner clearance for the bottom controls: the two
+           ROTATE buttons sit in the bottom corners, where the curved
+           screen was eating their labels. Pull the whole row in by
+           ~44px a side and lift it a little off the bottom edge;
+           the buttons get slightly narrower but every label stays
+           fully readable. */
+        #controls {
+          gap: 8px;
+          padding: 10px 44px calc(14px + env(safe-area-inset-bottom));
+        }
+        .ctl-btn .cap { letter-spacing: 0.12em; }
       }
     </style>
   </head>

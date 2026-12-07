@@ -59,6 +59,19 @@
         max-width: 880px;
         margin: 0 auto;
         padding: 28px 18px 40px;
+        padding-left: max(18px, env(safe-area-inset-left));
+        padding-right: max(18px, env(safe-area-inset-right));
+      }
+      /* Small curved screens (the Charm is 480px wide with ~48px of
+         unusable curve per side, more at the corners): pull the title,
+         intro, and card edges fully inside the visible area. */
+      @media (max-width: 600px) {
+        .wrap {
+          padding-top: 36px;
+          padding-bottom: 54px;
+          padding-left: max(54px, env(safe-area-inset-left));
+          padding-right: max(54px, env(safe-area-inset-right));
+        }
       }
       header { margin-bottom: 22px; }
       h1 {

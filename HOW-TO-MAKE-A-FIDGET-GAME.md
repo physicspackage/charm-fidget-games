@@ -48,8 +48,12 @@ explains each of those points and why.
 Measured on a real Charm (community report, December 6, 2026):
 
 - **Viewport: 480×480 CSS px**, with a large squircle corner radius
-  (about 144 px). Corners get cut — keep content inside a **48 px inset** on
-  all sides.
+  (about 144 px). Corners get cut — keep all lettering and buttons inside a
+  **48 px inset** on all sides, and give corner controls extra room beyond
+  that. On-device photos on December 6, 2026 showed exactly what happens
+  otherwise: the hub title lost its first letter, HUD cells and corner
+  button labels (ROTATE, LEFT/RIGHT, Shake) were clipped by the curve until
+  everything was inset.
 - **Camera notch at top center**: keep roughly **x 176–304, y 0–64** clear of
   anything the player needs to read or tap. (Lunar Lander's LEAN readout had
   to move away from the top middle for exactly this reason.)
@@ -184,7 +188,8 @@ Nobody holds a Charm perfectly level, and "level" changes between sitting,
 standing, and lying down. So **zero the tilt to however the player is
 holding the device when they tap START/LAUNCH**: record roll/pitch at that
 moment and treat it as neutral. Re-zero on every restart. A visible
-"calibrate / zero" affordance is a good extra. Snake also ships an
+"calibrate / zero" affordance is a good extra. Snake also ships a
+**tilt on/off toggle** (buttons/drag only when off) and an
 **invert toggle** (flips both tilt axes, default off) because axis signs are
 the easiest thing to get backwards — if your probe test (section 8) shows
 the ball rolling the wrong way, flip the sign rather than re-deriving the
@@ -270,7 +275,7 @@ These are not theory; each one is a bug that shipped and got fixed.
 | Sudoku (`sudoku/`) | DOM/CSS grid | Taps | None — touch-only done right |
 | Asteroids (`asteroids/`) | 2D canvas | Hold buttons, keyboard | Tilt steering + tilt-thrust, zeroed at START |
 | Dice Roller (`dice-roller/`) | WebGL (Three.js + cannon.js) | Taps, tap-a-die re-roll | Shake-to-roll; settle-flat physics |
-| Snake (`snake/`) | 2D canvas | Edge arrow buttons, drag | Four-direction tilt, invert toggle |
+| Snake (`snake/`) | 2D canvas | Edge arrow buttons, drag | Four-direction tilt, tilt on/off + invert toggles |
 
 When in doubt, copy the pattern from the closest game rather than inventing
 a new one — especially the viewport meta, the zoom lock, the refresh button,
