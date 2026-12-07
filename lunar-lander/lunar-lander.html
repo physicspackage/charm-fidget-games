@@ -197,6 +197,25 @@
       .refresh-btn svg { width: 16px; height: 16px; fill: currentColor; flex: 0 0 auto; }
       .refresh-btn:active { background: rgba(255,200,87,0.3); color: #fff; }
       .refresh-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+      .tilt-thrust-btn {
+        display: inline-flex; align-items: center; gap: 6px;
+        min-height: 38px; padding: 7px 11px;
+        background: rgba(82,230,168,0.14);
+        border: 1px solid rgba(82,230,168,0.55);
+        border-radius: 999px;
+        color: var(--ink);
+        font-family: inherit;
+        font-size: 11px; font-weight: 700;
+        letter-spacing: 0.04em;
+        cursor: pointer; flex: 0 0 auto;
+        white-space: nowrap;
+      }
+      .tilt-thrust-btn .tt-state { color: var(--good); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+      .tilt-thrust-btn.off { background: rgba(255,255,255,0.04); border-color: rgba(120,180,255,0.28); color: var(--dim); }
+      .tilt-thrust-btn.off .tt-state { color: var(--dim); }
+      .tilt-thrust-btn:active { background: rgba(82,230,168,0.28); }
+      .tilt-thrust-btn.off:active { background: rgba(255,255,255,0.12); }
+      .tilt-thrust-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
       .refresh-btn.spinning svg { animation: refresh-spin 0.7s linear infinite; }
       .refresh-btn[disabled] { opacity: 0.75; }
       @keyframes refresh-spin { to { transform: rotate(360deg); } }
@@ -230,6 +249,8 @@
         #dragHint { font-size: 9.5px; }
         .refresh-btn { min-height: 34px; padding: 6px 10px; font-size: 10px; gap: 5px; }
         .refresh-btn svg { width: 14px; height: 14px; }
+        .tilt-thrust-btn { min-height: 34px; padding: 6px 9px; font-size: 10px; gap: 5px; }
+        #hud2 { flex-wrap: wrap; row-gap: 6px; }
         .hud-buttons { gap: 4px; margin-left: 0; }
         .icon-btn { width: 36px; height: 36px; border-radius: 8px; }
         .icon-btn svg { width: 17px; height: 17px; }
@@ -448,6 +469,7 @@
         <span class="value" id="hudLean"><span id="leanDot"></span><span id="leanValText">—</span></span>
       </div>
       <span id="dragHint">Tap to wake tilt &middot; or drag the sky to lean</span>
+      <button class="tilt-thrust-btn" id="tiltThrustBtn" type="button" aria-pressed="true" aria-label="Toggle tilt thrust — tilting forward fires the engine" title="Tilt thrust — tilting forward fires the engine">Tilt thrust <span class="tt-state" id="tiltThrustState">On</span></button>
       <button class="refresh-btn" id="refreshBtn" type="button" aria-label="Refresh page — load the fresh build" title="Refresh — load the fresh build">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08a6 6 0 1 1-1.41-6.24L13 11h7V4l-2.35 2.35z"/></svg>
         <span>Refresh</span>
@@ -466,7 +488,7 @@
             <div><span class="k">▲ / W / ↑</span><span>Fire the main engine</span></div>
             <div><span class="k">Touch</span><span>Hold the buttons below the screen</span></div>
             <div><span class="k">Tilt</span><span>Tilt the Charm left &amp; right to lean — the first tap wakes the tilt sensor, and it zeroes to however you're holding it. If tilt is asleep, dragging still works.</span></div>
-            <div><span class="k">Tilt fwd</span><span>Tip the Charm slightly forward — top edge away from you — to fire the engine, and ease back to how you held it at LAUNCH to cut it. LAUNCH records your hold as "engine off," so only a slight tip past it fires. The THRUST button lights while tilt throttle is on, and the button still works too.</span></div>
+            <div><span class="k">Tilt fwd</span><span>Tip the Charm slightly forward — top edge away from you — to fire the engine, and ease back to how you held it at LAUNCH to cut it. LAUNCH records your hold as "engine off," so only a slight tip past it fires. The THRUST button lights while tilt throttle is on, and the button still works too. Use the <strong>Tilt thrust</strong> toggle in the bar above the sky to turn this off — tilt will still lean the lander, but only the THRUST button fires the engine.</span></div>
             <div><span class="k">Drag</span><span>Or drag left &amp; right anywhere on the sky — the lander leans with your finger, the further you drag from where you touched down, the harder it leans. Lift your finger and it eases back to level. The LEAN readout below the top bar shows your lean as you drag.</span></div>
             <div><span class="k">Touchdown</span><span>Vertical ≤ 2.8 m/s · Drift ≤ 2.0 m/s · Nearly upright</span></div>
             <div><span class="k">Pads</span><span>Narrower pad = bigger multiplier. You have 3 landers per run.</span></div>
@@ -970,8 +992,21 @@
          button lights while tilt throttle is firing, and the
          button / ▲ key still work as a manual override. */
       var tiltThrustOn = false;
+      var tiltThrustEnabled = true; // user toggle, default On — separate from tilt-to-lean
       var TILT_ENGAGE_DEG = 5, TILT_RELEASE_DEG = 2;
       var thrustBtnEl = document.getElementById("thrustBtn");
+      var tiltThrustBtnEl = document.getElementById("tiltThrustBtn");
+      var tiltThrustStateEl = document.getElementById("tiltThrustState");
+      function syncTiltThrustBtn() {
+        if (!tiltThrustBtnEl) return;
+        tiltThrustBtnEl.classList.toggle("off", !tiltThrustEnabled);
+        tiltThrustBtnEl.setAttribute("aria-pressed", tiltThrustEnabled ? "true" : "false");
+        tiltThrustBtnEl.setAttribute("aria-label", tiltThrustEnabled
+          ? "Tilt thrust on — tilting forward fires the engine. Tap to turn off"
+          : "Tilt thrust off — only the THRUST button fires the engine. Tap to turn on");
+        if (tiltThrustStateEl) tiltThrustStateEl.textContent = tiltThrustEnabled ? "On" : "Off";
+        leanCache = ""; // force hint refresh on next frame
+      }
 
       function dragLeanFromEvent(e) {
         var deg = (e.clientX - drag.startX) * (DRAG_MAX_DEG / DRAG_FULL_PX);
@@ -1028,19 +1063,20 @@
         if (TiltInput.isLive()) {
           kind = "live";
           text = leanText(drag.lean);
-          hint = tiltThrustOn ? "Engine ON — ease back to your hold to cut it" : "Tilt to lean · tilt fwd = engine";
+          if (!tiltThrustEnabled) hint = "Tilt to lean · tilt thrust OFF — THRUST button only";
+          else hint = tiltThrustOn ? "Engine ON — ease back to your hold to cut it" : "Tilt to lean · tilt fwd = engine";
         } else if (drag.down) {
           kind = "live";
           text = leanText(drag.lean);
-          hint = "Tap to wake tilt · drag steers meanwhile";
+          hint = tiltThrustEnabled ? "Tap to wake tilt · drag steers meanwhile" : "Tilt thrust OFF · drag steers meanwhile";
         } else if (drag.steering) {
           kind = "wait";
           text = leanText(drag.lean);
-          hint = "Tap to wake tilt · drag steers meanwhile";
+          hint = tiltThrustEnabled ? "Tap to wake tilt · drag steers meanwhile" : "Tilt thrust OFF · drag steers meanwhile";
         } else {
           kind = "";
           text = "—";
-          hint = "Tap to wake tilt · or drag the sky to lean";
+          hint = tiltThrustEnabled ? "Tap to wake tilt · or drag the sky to lean" : "Tilt thrust OFF · tap to wake tilt · or drag to lean";
         }
         var key = kind + "|" + text + "|" + hint;
         if (key === leanCache) return;
@@ -1099,6 +1135,17 @@
         document.getElementById("soundOnIcon").style.display = audio.muted ? "none" : "";
         document.getElementById("soundOffIcon").style.display = audio.muted ? "" : "none";
         if (audio.muted) setThrustSound(false);
+      });
+      if (tiltThrustBtnEl) tiltThrustBtnEl.addEventListener("click", function () {
+        initAudio(); soundClick();
+        tiltThrustEnabled = !tiltThrustEnabled;
+        if (!tiltThrustEnabled) {
+          tiltThrustOn = false;
+          thrustBtnEl.classList.remove("active");
+          if (lander && !keys.thrust) setThrustSound(false);
+        }
+        syncTiltThrustBtn();
+        updateLeanReadout();
       });
       document.getElementById("resultBtn").addEventListener("click", function () { initAudio(); resultAction(); });
       /* Force refresh — reloads the page itself with a cache-busting
@@ -1272,11 +1319,14 @@
 
         // Tilt throttle (see the Tilt throttle note by tiltSample):
         // forward of the LAUNCH hold engages, back at the hold cuts.
-        if (tiltSample.source === "tilt") {
+        // Gated by the Tilt thrust toggle: when off, forward tilt
+        // never fires the engine (lean steering above still works);
+        // only the THRUST button / up key fires it.
+        if (tiltThrustEnabled && tiltSample.source === "tilt") {
           if (!tiltThrustOn && tiltSample.pitchDeg >= TILT_ENGAGE_DEG) tiltThrustOn = true;
           else if (tiltThrustOn && tiltSample.pitchDeg <= TILT_RELEASE_DEG) tiltThrustOn = false;
         } else {
-          tiltThrustOn = false; // sensor asleep/stalled — engine off, button still works
+          tiltThrustOn = false; // toggle off, or sensor asleep/stalled — engine off, button still works
         }
         thrustBtnEl.classList.toggle("active", tiltThrustOn && l.fuel > 0);
         l.thrusting = (keys.thrust || tiltThrustOn) && l.fuel > 0;
@@ -1562,6 +1612,7 @@
       // hint by the LEAN readout says "tap to wake tilt" and drag
       // steering covers. No dragEl: the game's own canvas drag
       // handlers above are the fallback.
+      syncTiltThrustBtn();
       TiltInput.init({ maxTiltDeg: 30, deadzoneDeg: 3, startBtn: document.getElementById("startBtn") });
       requestAnimationFrame(loop);
     </script>

@@ -137,6 +137,32 @@
       }
       .hud .hub-btn:active { background: var(--btn-bg-active); }
       .hud .hub-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .hud .tilt-toggle {
+        margin-top: 6px;
+        display: inline-flex; align-items: center; gap: 6px;
+        min-height: 32px; padding: 5px 11px;
+        background: var(--btn-bg);
+        border: 1px solid var(--btn-border);
+        border-radius: 999px;
+        color: var(--ink-dim);
+        font-family: inherit;
+        font-size: 11px; font-weight: 700;
+        letter-spacing: 0.12em; text-transform: uppercase;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .hud .tilt-toggle .dot {
+        width: 8px; height: 8px; border-radius: 50%;
+        background: var(--ink-dim); flex: 0 0 auto;
+      }
+      .hud .tilt-toggle.on {
+        background: var(--btn-bg-active);
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .hud .tilt-toggle.on .dot { background: var(--accent); }
+      .hud .tilt-toggle:active { filter: brightness(1.2); }
+      .hud .tilt-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       @keyframes refresh-spin { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) {
         .hud .refresh-btn.spinning svg { animation: none; }
@@ -285,6 +311,10 @@
         <div class="label">Score</div>
         <div class="score" id="score">0</div>
         <a class="hub-btn" href="../fidget-games/" aria-label="Back to games hub">← Games</a>
+        <br />
+        <button class="tilt-toggle on" id="tiltThrustBtn" type="button" aria-pressed="true" aria-label="Toggle tilt thrust on or off">
+          <span class="dot" aria-hidden="true"></span><span id="tiltThrustLabel">Tilt thrust: On</span>
+        </button>
       </div>
       <div class="right">
         <div class="lives" id="lives" aria-label="Ships remaining"></div>
@@ -305,7 +335,7 @@
           <div class="final-score hidden" id="ov-final"></div>
           <p id="ov-text">Blast the rocks before they blast you. Big rocks split into smaller ones — clear the whole wave to move on. Three ships per game. On the Charm, START records how you're holding it — tip it slightly forward (top edge away from you) to thrust, ease back to your hold to cut the engine, and lean it left or right to turn.</p>
           <button class="big-btn" id="start-btn" type="button">▶ START</button>
-          <div class="keys-hint">Keyboard: ← → turn · ↑ thrust · Space fire<br />Charm: tilt fwd = thrust · lean ← → = turn · buttons still work too</div>
+          <div class="keys-hint" id="keys-hint">Keyboard: ← → turn · ↑ thrust · Space fire<br />Charm: tilt fwd = thrust · lean ← → = turn · buttons still work too</div>
         </div>
       </div>
     </main>
@@ -340,6 +370,9 @@
       var ovText = document.getElementById("ov-text");
       var ovFinal = document.getElementById("ov-final");
       var startBtn = document.getElementById("start-btn");
+      var keysHint = document.getElementById("keys-hint");
+      var tiltThrustBtn = document.getElementById("tiltThrustBtn");
+      var tiltThrustLabel = document.getElementById("tiltThrustLabel");
 
       var W = 0, H = 0, DPR = 1;
 
@@ -528,8 +561,33 @@
       // while tilt thrust is on, and the button/keyboard still work.
       var tiltSample = { x: 0, y: 0, pitchDeg: 0, source: "none", live: false };
       var tiltThrustOn = false;
+      // Tilt THRUST toggle (HUD pill, default On). This gates only the
+      // tilt throttle: tilt STEERING (lean left/right to turn) is always
+      // on and has no toggle. When off, the engine comes only from the
+      // THRUST button / ↑ key. Session-only, like the rest of the game.
+      var tiltThrustEnabled = true;
       var TILT_ENGAGE_DEG = 5, TILT_RELEASE_DEG = 2;
       var thrustBtn = document.getElementById("btn-thrust");
+
+      var MENU_TEXT_ON = "Blast the rocks before they blast you. Big rocks split into smaller ones — clear the whole wave to move on. Three ships per game. On the Charm, START records how you're holding it — tip it slightly forward (top edge away from you) to thrust, ease back to your hold to cut the engine, and lean it left or right to turn.";
+      var MENU_TEXT_OFF = "Blast the rocks before they blast you. Big rocks split into smaller ones — clear the whole wave to move on. Three ships per game. Tilt thrust is OFF: on the Charm, lean left or right to turn, and hold the THRUST button for the engine.";
+      function updateTiltToggleUI() {
+        tiltThrustBtn.classList.toggle("on", tiltThrustEnabled);
+        tiltThrustBtn.setAttribute("aria-pressed", tiltThrustEnabled ? "true" : "false");
+        tiltThrustLabel.textContent = tiltThrustEnabled ? "Tilt thrust: On" : "Tilt thrust: Off";
+        keysHint.innerHTML = tiltThrustEnabled
+          ? "Keyboard: ← → turn · ↑ thrust · Space fire<br />Charm: tilt fwd = thrust · lean ← → = turn · buttons still work too"
+          : "Keyboard: ← → turn · ↑ thrust · Space fire<br />Charm: lean ← → = turn · THRUST button = engine (tilt thrust off)";
+        if (state === "menu") ovText.textContent = tiltThrustEnabled ? MENU_TEXT_ON : MENU_TEXT_OFF;
+      }
+      tiltThrustBtn.addEventListener("click", function () {
+        tiltThrustEnabled = !tiltThrustEnabled;
+        if (!tiltThrustEnabled) {
+          tiltThrustOn = false; // cut the tilt engine right away
+          if (!keys.thrust) thrustBtn.classList.remove("held");
+        }
+        updateTiltToggleUI();
+      });
 
       var ROCK_R = [0, 16, 30, 52];      // index by size 1..3
       var ROCK_PTS = [0, 100, 50, 20];   // small, medium, large
@@ -700,7 +758,7 @@
         // forward of the START hold, release at <= 2 deg.
         tiltSample = TiltInput.read();
         if (state === "playing" && ship && !ship.dead) {
-          if (tiltSample.source === "tilt") {
+          if (tiltThrustEnabled && tiltSample.source === "tilt") {
             if (!tiltThrustOn && tiltSample.pitchDeg >= TILT_ENGAGE_DEG) tiltThrustOn = true;
             else if (tiltThrustOn && tiltSample.pitchDeg <= TILT_RELEASE_DEG) tiltThrustOn = false;
           } else {
@@ -1012,6 +1070,7 @@
       for (var s = 0; s < 5; s++) rocks.push(makeRock(Math.random() * W, Math.random() * H, 3));
       ship = newShip();
       updateHUD();
+      updateTiltToggleUI();
       TiltInput.init({ maxTiltDeg: 30, deadzoneDeg: 3, startBtn: startBtn });
       requestAnimationFrame(frame);
     </script>
