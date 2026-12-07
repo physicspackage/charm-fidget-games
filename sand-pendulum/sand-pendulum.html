@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Sand Pendulum</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif;
+        background: radial-gradient(120% 120% at 50% 30%, #2b2118 0%, #17110b 70%);
+        color: #f3e7cf;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      header {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        max-width: 600px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px 2px;
+        gap: 8px;
+      }
+      .back {
+        color: #f3e7cf;
+        text-decoration: none;
+        font-size: 15px;
+        font-weight: 600;
+        padding: 8px 12px;
+        min-height: 36px;
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        background: rgba(255, 235, 200, 0.08);
+        border: 1px solid rgba(255, 235, 200, 0.16);
+      }
+      #tiltStatus {
+        font-size: 12.5px;
+        letter-spacing: 0.02em;
+        color: #d8c49a;
+        background: rgba(0,0,0,0.25);
+        border: 1px solid rgba(255,235,200,0.14);
+        padding: 6px 10px;
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+      #tiltStatus .dot {
+        display: inline-block;
+        width: 8px; height: 8px;
+        border-radius: 50%;
+        background: #8a7a5c;
+        margin-right: 6px;
+        vertical-align: 1px;
+      }
+      #tiltStatus.live .dot { background: #9ed07a; box-shadow: 0 0 6px #9ed07a; }
+      main {
+        flex: 1;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 0;
+      }
+      #stage {
+        position: relative;
+        /* Cap the tray by the height actually left between the header and
+           the footer controls. On a square screen (the Charm is 480x480)
+           a vmin-sized tray is taller than that space and the canvas
+           overflows on top of the footer, swallowing taps meant for the
+           sand-color swatches and the Smooth sand button. */
+        width: min(94vw, 520px, calc(100vh - 160px));
+        width: min(94vw, 520px, calc(100dvh - 160px));
+        aspect-ratio: 1 / 1;
+      }
+      canvas#view {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas#view.dragging { cursor: grabbing; }
+      footer {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        max-width: 600px;
+        padding: 4px 14px calc(12px + env(safe-area-inset-bottom));
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .swatches {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .swatch {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: 2px solid rgba(255,255,255,0.25);
+        padding: 0;
+        cursor: pointer;
+        flex: 0 0 auto;
+        box-shadow: inset 0 -4px 8px rgba(0,0,0,0.25), 0 2px 5px rgba(0,0,0,0.4);
+      }
+      .swatch[aria-pressed="true"] {
+        border-color: #ffd97a;
+        box-shadow: 0 0 0 2px rgba(255,217,122,0.45), inset 0 -4px 8px rgba(0,0,0,0.25);
+      }
+      #sandName {
+        font-size: 13px;
+        color: #d8c49a;
+        min-width: 74px;
+      }
+      #smoothBtn {
+        font: inherit;
+        font-size: 15px;
+        font-weight: 700;
+        color: #2a1d0e;
+        background: linear-gradient(180deg, #ffd97a, #e0aa3e);
+        border: none;
+        border-radius: 999px;
+        padding: 10px 18px;
+        min-height: 44px;
+        cursor: pointer;
+        box-shadow: 0 3px 8px rgba(0,0,0,0.45);
+      }
+      #smoothBtn:active { transform: translateY(1px); }
+      .hint {
+        text-align: center;
+        font-size: 12.5px;
+        color: rgba(243,231,207,0.55);
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a class="back" href="../fidget-games/">← Games</a>
+      <span id="tiltStatus"><span class="dot"></span>Tilt: touch to wake</span>
+    </header>
+
+    <main>
+      <div id="stage">
+        <canvas id="view"></canvas>
+      </div>
+    </main>
+
+    <footer>
+      <div class="row">
+        <div class="swatches" role="group" aria-label="Sand color">
+          <button class="swatch" data-sand="pale"  style="background:#e7d09b" aria-label="Pale sand"  aria-pressed="true"></button>
+          <button class="swatch" data-sand="terra" style="background:#c4703f" aria-label="Terracotta" aria-pressed="false"></button>
+          <button class="swatch" data-sand="sage"  style="background:#a9b18c" aria-label="Sage"       aria-pressed="false"></button>
+          <button class="swatch" data-sand="slate" style="background:#565d66" aria-label="Dark slate" aria-pressed="false"></button>
+          <span id="sandName">Pale Sand</span>
+        </div>
+        <button id="smoothBtn" type="button">Smooth sand</button>
+      </div>
+      <p class="hint">Drag the ball back and let go · tilt to keep it swinging</p>
+    </footer>
+
+    <script>
+      "use strict";
+
+      // ---------- Sand palettes ----------
+      var SANDS = {
+        pale:  { name: "Pale Sand",  base: "#e7d09b", dark: "#c8a95f", light: "#f9efc9", grain: 0.16 },
+        terra: { name: "Terracotta", base: "#c4703f", dark: "#9c5227", light: "#e59a68", grain: 0.15 },
+        sage:  { name: "Sage",       base: "#a9b18c", dark: "#7f8c63", light: "#ccd6b4", grain: 0.15 },
+        slate: { name: "Dark Slate", base: "#596069", dark: "#363c44", light: "#828b96", grain: 0.20 }
+      };
+      var sandId = "pale";
+
+      // ---------- Canvas setup ----------
+      var stage = document.getElementById("stage");
+      var view = document.getElementById("view");
+      var vctx = view.getContext("2d");
+      var DPR = Math.min(window.devicePixelRatio || 1, 2);
+      var S = 0;            // stage size in CSS px
+      var CX = 0, CY = 0;   // center
+      var R = 0;            // sand radius
+
+      var tableCv = document.createElement("canvas");   // rim + sand texture (static)
+      var grooveCv = document.createElement("canvas");  // dark furrows (multiplied)
+      var ridgeCv = document.createElement("canvas");   // light ridges (screened)
+
+      function makeCanvas() { var c = document.createElement("canvas"); c.width = S * DPR; c.height = S * DPR; return c; }
+
+      function buildTable() {
+        tableCv = makeCanvas();
+        var c = tableCv.getContext("2d");
+        c.setTransform(DPR, 0, 0, DPR, 0, 0);
+        var pal = SANDS[sandId];
+
+        // wooden tray rim
+        var rim = c.createRadialGradient(CX, CY, R * 0.86, CX, CY, R * 1.22);
+        rim.addColorStop(0, "#5a3d22");
+        rim.addColorStop(0.55, "#7a5636");
+        rim.addColorStop(0.85, "#4a3018");
+        rim.addColorStop(1, "#2e1d0e");
+        c.fillStyle = rim;
+        c.beginPath(); c.arc(CX, CY, R * 1.2, 0, Math.PI * 2); c.fill();
+        // rim grain arcs
+        c.save();
+        c.globalAlpha = 0.18;
+        for (var i = 0; i < 46; i++) {
+          var rr = R * (1.0 + Math.random() * 0.18);
+          var a0 = Math.random() * Math.PI * 2;
+          c.strokeStyle = Math.random() < 0.5 ? "#2e1d0e" : "#96683e";
+          c.lineWidth = 1 + Math.random() * 1.6;
+          c.beginPath(); c.arc(CX, CY, rr, a0, a0 + 0.5 + Math.random() * 1.1); c.stroke();
+        }
+        c.restore();
+        // inner bevel shadow
+        var bev = c.createRadialGradient(CX, CY, R * 0.94, CX, CY, R * 1.03);
+        bev.addColorStop(0, "rgba(0,0,0,0)");
+        bev.addColorStop(1, "rgba(0,0,0,0.5)");
+        c.fillStyle = bev;
+        c.beginPath(); c.arc(CX, CY, R * 1.03, 0, Math.PI * 2); c.fill();
+
+        // sand disc
+        var sg = c.createRadialGradient(CX - R * 0.25, CY - R * 0.3, R * 0.1, CX, CY, R);
+        sg.addColorStop(0, pal.light);
+        sg.addColorStop(0.45, pal.base);
+        sg.addColorStop(1, pal.dark);
+        c.fillStyle = sg;
+        c.beginPath(); c.arc(CX, CY, R, 0, Math.PI * 2); c.fill();
+
+        // sand grain speckle
+        c.save();
+        c.beginPath(); c.arc(CX, CY, R, 0, Math.PI * 2); c.clip();
+        var n = Math.floor(R * R * 0.11);
+        for (var j = 0; j < n; j++) {
+          var gx = CX + (Math.random() * 2 - 1) * R;
+          var gy = CY + (Math.random() * 2 - 1) * R;
+          if ((gx - CX) * (gx - CX) + (gy - CY) * (gy - CY) > R * R) continue;
+          c.fillStyle = Math.random() < 0.5 ? pal.dark : pal.light;
+          c.globalAlpha = Math.random() * pal.grain;
+          var gs = Math.random() * 1.8 + 0.4;
+          c.fillRect(gx, gy, gs, gs);
+        }
+        // a few soft blotches for a raked, natural feel
+        for (var k = 0; k < 14; k++) {
+          var bx = CX + (Math.random() * 2 - 1) * R * 0.8;
+          var by = CY + (Math.random() * 2 - 1) * R * 0.8;
+          var br = R * (0.1 + Math.random() * 0.22);
+          var bg = c.createRadialGradient(bx, by, 0, bx, by, br);
+          var col = Math.random() < 0.5 ? pal.dark : pal.light;
+          bg.addColorStop(0, col);
+          bg.addColorStop(1, "rgba(0,0,0,0)");
+          c.globalAlpha = 0.05;
+          c.fillStyle = bg;
+          c.beginPath(); c.arc(bx, by, br, 0, Math.PI * 2); c.fill();
+        }
+        c.restore();
+      }
+
+      function sizeCanvases(preserve) {
+        var oldGroove = grooveCv, oldRidge = ridgeCv, oldS = S;
+        var rect = stage.getBoundingClientRect();
+        S = Math.max(200, Math.floor(rect.width));
+        CX = S / 2; CY = S / 2; R = S * 0.415;
+        view.width = S * DPR; view.height = S * DPR;
+        buildTable();
+        grooveCv = makeCanvas(); ridgeCv = makeCanvas();
+        if (preserve && oldS > 0 && oldGroove.width) {
+          var g = grooveCv.getContext("2d"); g.drawImage(oldGroove, 0, 0, S * DPR, S * DPR);
+          var r = ridgeCv.getContext("2d"); r.drawImage(oldRidge, 0, 0, S * DPR, S * DPR);
+        }
+        // keep the bob inside the (possibly new) tray
+        var d = Math.hypot(p.x, p.y), max = R * 0.97;
+        if (d > max) { p.x *= max / d; p.y *= max / d; }
+      }
+
+      // ---------- Pendulum physics ----------
+      // Two-axis oscillator with slightly detuned frequencies: the tiny
+      // mismatch is what makes a real sand pendulum precess and weave
+      // its rosette patterns instead of retracing one ellipse.
+      var OMEGA = Math.PI * 2 / 3.1;          // ~3.1 s period
+      var DETUNE = 1.045;
+      var ZETA = 0.016;                        // light damping — swings for minutes
+      var p = { x: 0, y: 0 };                  // position rel. center (CSS px)
+      var v = { x: 0, y: 0 };                  // velocity px/s
+      var prevP = { x: 0, y: 0 };
+      var dragging = false;
+
+      function resetSwing() {
+        p.x = R * 0.78; p.y = R * 0.18;
+        v.x = 0; v.y = -R * 0.55;
+        prevP.x = p.x; prevP.y = p.y;
+      }
+
+      // tilt input, -1..1 on each axis
+      var tilt = { x: 0, y: 0 };
+      var keys = { x: 0, y: 0 };
+
+      function stepPhysics(dt) {
+        var sub = 4, h = dt / sub, i;
+        var wx = OMEGA, wy = OMEGA * DETUNE;
+        var tiltMax = R * 2.3;
+        var tax = (tilt.x + keys.x) * tiltMax;
+        var tay = (tilt.y + keys.y) * tiltMax;
+        for (i = 0; i < sub; i++) {
+          var ax = -wx * wx * p.x - 2 * ZETA * wx * v.x + tax;
+          var ay = -wy * wy * p.y - 2 * ZETA * wy * v.y + tay;
+          v.x += ax * h; v.y += ay * h;
+          p.x += v.x * h; p.y += v.y * h;
+          // stay in the tray: slide along the rim, kill outward velocity
+          var d = Math.hypot(p.x, p.y), max = R * 0.97;
+          if (d > max) {
+            var nx = p.x / d, ny = p.y / d;
+            p.x = nx * max; p.y = ny * max;
+            var vr = v.x * nx + v.y * ny;
+            if (vr > 0) { v.x -= vr * nx; v.y -= vr * ny; }
+          }
+        }
+      }
+
+      // ---------- Grooves in the sand ----------
+      function drawGroove() {
+        var dx = p.x - prevP.x, dy = p.y - prevP.y;
+        var dist = Math.hypot(dx, dy);
+        if (dist < 0.25) return;
+        var speed = Math.hypot(v.x, v.y);
+        // slower pass = tip digs deeper; cap so fast flicks still mark
+        var depth = Math.max(0.35, Math.min(0.85, 1.05 - speed / (R * 3.2)));
+        var w = Math.max(2.4, R * 0.017);
+        var g = grooveCv.getContext("2d");
+        g.setTransform(DPR, 0, 0, DPR, 0, 0);
+        g.strokeStyle = "rgba(0,0,0," + depth.toFixed(3) + ")";
+        g.lineWidth = w;
+        g.lineCap = "round"; g.lineJoin = "round";
+        g.beginPath();
+        g.moveTo(CX + prevP.x, CY + prevP.y);
+        g.lineTo(CX + p.x, CY + p.y);
+        g.stroke();
+        // displaced ridge of sand catching the light, up-left of the furrow
+        var r = ridgeCv.getContext("2d");
+        r.setTransform(DPR, 0, 0, DPR, 0, 0);
+        r.strokeStyle = "rgba(255,255,255," + (depth * 0.5).toFixed(3) + ")";
+        r.lineWidth = w * 0.8;
+        r.lineCap = "round"; r.lineJoin = "round";
+        var ox = -w * 0.38, oy = -w * 0.38;
+        r.beginPath();
+        r.moveTo(CX + prevP.x + ox, CY + prevP.y + oy);
+        r.lineTo(CX + p.x + ox, CY + p.y + oy);
+        r.stroke();
+      }
+
+      function fadeTrails() {
+        // very slow settle: old furrows soften over ~half a minute
+        [grooveCv, ridgeCv].forEach(function (cv) {
+          var c = cv.getContext("2d");
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          c.globalCompositeOperation = "destination-out";
+          c.fillStyle = "rgba(0,0,0,0.0016)";
+          c.fillRect(0, 0, cv.width, cv.height);
+          c.globalCompositeOperation = "source-over";
+        });
+      }
+
+      function smoothSand() {
+        [grooveCv, ridgeCv].forEach(function (cv) {
+          var c = cv.getContext("2d");
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          c.clearRect(0, 0, cv.width, cv.height);
+        });
+        if (navigator.vibrate) navigator.vibrate(12);
+      }
+
+      // ---------- Render ----------
+      function render() {
+        vctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        vctx.clearRect(0, 0, S, S);
+        vctx.drawImage(tableCv, 0, 0, S, S);
+        // ridges catch light, furrows fall into shadow
+        vctx.globalCompositeOperation = "screen";
+        vctx.globalAlpha = 0.55;
+        vctx.drawImage(ridgeCv, 0, 0, S, S);
+        vctx.globalCompositeOperation = "multiply";
+        vctx.globalAlpha = 1;
+        vctx.drawImage(grooveCv, 0, 0, S, S);
+        vctx.globalCompositeOperation = "source-over";
+
+        var bx = CX + p.x, by = CY + p.y;
+        var bobR = Math.max(11, R * 0.062);
+
+        // bob shadow — drifts with displacement, sells the height
+        vctx.save();
+        vctx.fillStyle = "rgba(20,10,0,0.35)";
+        vctx.beginPath();
+        vctx.ellipse(bx + 7 + p.x * 0.05, by + 10 + p.y * 0.05, bobR * 1.02, bobR * 0.88, 0, 0, Math.PI * 2);
+        vctx.fill();
+        vctx.restore();
+
+        // pivot mount at center + string to the bob
+        vctx.strokeStyle = "rgba(30,20,8,0.55)";
+        vctx.lineWidth = 2;
+        vctx.beginPath(); vctx.moveTo(CX, CY); vctx.lineTo(bx, by); vctx.stroke();
+        vctx.fillStyle = "#3a2a12";
+        vctx.beginPath(); vctx.arc(CX, CY, 4, 0, Math.PI * 2); vctx.fill();
+        vctx.fillStyle = "#c9a24d";
+        vctx.beginPath(); vctx.arc(CX, CY, 2.2, 0, Math.PI * 2); vctx.fill();
+
+        // brass bob
+        var bg = vctx.createRadialGradient(bx - bobR * 0.38, by - bobR * 0.42, bobR * 0.12, bx, by, bobR);
+        bg.addColorStop(0, "#ffeeb0");
+        bg.addColorStop(0.35, "#f2cd6b");
+        bg.addColorStop(0.75, "#b8860b");
+        bg.addColorStop(1, "#7c5a08");
+        vctx.fillStyle = bg;
+        vctx.beginPath(); vctx.arc(bx, by, bobR, 0, Math.PI * 2); vctx.fill();
+        vctx.strokeStyle = "rgba(60,40,0,0.5)";
+        vctx.lineWidth = 1;
+        vctx.stroke();
+        // the tracing point
+        vctx.fillStyle = "#2e2005";
+        vctx.beginPath(); vctx.arc(bx, by, Math.max(1.8, bobR * 0.14), 0, Math.PI * 2); vctx.fill();
+        if (dragging) {
+          vctx.strokeStyle = "rgba(255,240,190,0.75)";
+          vctx.lineWidth = 2;
+          vctx.beginPath(); vctx.arc(bx, by, bobR + 5, 0, Math.PI * 2); vctx.stroke();
+        }
+      }
+
+      // ---------- Main loop ----------
+      var last = performance.now();
+      function frame(now) {
+        requestAnimationFrame(frame);
+        var dt = Math.min((now - last) / 1000, 0.05);
+        last = now;
+        if (!dragging && dt > 0) stepPhysics(dt);
+        drawGroove();
+        fadeTrails();
+        prevP.x = p.x; prevP.y = p.y;
+        render();
+      }
+
+      // ---------- Drag the bob back ----------
+      var dragVel = { x: 0, y: 0 };
+      var lastDragT = 0;
+      function pointerPos(e) {
+        var rect = view.getBoundingClientRect();
+        return {
+          x: (e.clientX - rect.left) * (S / rect.width) - CX,
+          y: (e.clientY - rect.top) * (S / rect.height) - CY
+        };
+      }
+      view.addEventListener("pointerdown", function (e) {
+        startSensors();
+        var pos = pointerPos(e);
+        if (Math.hypot(pos.x, pos.y) > R * 1.18) return;
+        dragging = true;
+        view.classList.add("dragging");
+        view.setPointerCapture(e.pointerId);
+        dragVel.x = 0; dragVel.y = 0;
+        lastDragT = performance.now();
+        p.x = pos.x; p.y = pos.y;
+        prevP.x = p.x; prevP.y = p.y;
+        v.x = 0; v.y = 0;
+        if (navigator.vibrate) navigator.vibrate(6);
+      });
+      view.addEventListener("pointermove", function (e) {
+        if (!dragging) return;
+        var pos = pointerPos(e);
+        var d = Math.hypot(pos.x, pos.y), max = R * 0.97;
+        if (d > max) { pos.x *= max / d; pos.y *= max / d; }
+        var now = performance.now();
+        var dt = Math.max((now - lastDragT) / 1000, 0.008);
+        lastDragT = now;
+        // smoothed throw velocity
+        dragVel.x = dragVel.x * 0.55 + ((pos.x - p.x) / dt) * 0.45;
+        dragVel.y = dragVel.y * 0.55 + ((pos.y - p.y) / dt) * 0.45;
+        p.x = pos.x; p.y = pos.y;
+      });
+      function endDrag() {
+        if (!dragging) return;
+        dragging = false;
+        view.classList.remove("dragging");
+        // release with the throw, capped so a flick can't slam the rim
+        var cap = R * 3.4;
+        v.x = Math.max(-cap, Math.min(cap, dragVel.x));
+        v.y = Math.max(-cap, Math.min(cap, dragVel.y));
+        if (navigator.vibrate) navigator.vibrate(8);
+      }
+      view.addEventListener("pointerup", endDrag);
+      view.addEventListener("pointercancel", endDrag);
+
+      // ---------- Tilt / motion input ----------
+      var tiltStatus = document.getElementById("tiltStatus");
+      var sensorStarted = false;
+      var lastAccelAt = 0;
+      function setTiltLive() {
+        tiltStatus.classList.add("live");
+        tiltStatus.innerHTML = '<span class="dot"></span>Tilt: live — rock to swing';
+      }
+      function clamp1(x) { return Math.max(-1, Math.min(1, x)); }
+      function startSensors() {
+        if (sensorStarted) return;
+        sensorStarted = true;
+        // Generic Sensor API (Charm WebView / Chrome)
+        try {
+          if (typeof Accelerometer !== "undefined") {
+            var acc = new Accelerometer({ frequency: 60 });
+            acc.addEventListener("reading", function () {
+              lastAccelAt = performance.now();
+              // device axes: x right, y toward the top of the screen.
+              // Screen y grows downward, hence the sign flip on y.
+              tilt.x = clamp1(acc.x / 9.81 * 1.6);
+              tilt.y = clamp1(-acc.y / 9.81 * 1.6);
+              setTiltLive();
+            });
+            acc.addEventListener("error", function () { /* fall through to orientation */ });
+            acc.start();
+          }
+        } catch (err) { /* no generic sensor — orientation fallback below */ }
+        // DeviceOrientation fallback (phones); ignored while accel is live
+        window.addEventListener("deviceorientation", function (e) {
+          if (e.gamma == null || e.beta == null) return;
+          if (performance.now() - lastAccelAt < 600) return;
+          tilt.x = clamp1(e.gamma / 38);
+          tilt.y = clamp1((e.beta - 42) / 38); // ~42° = held tilted toward you
+          setTiltLive();
+        });
+        // iOS-style permission, if the browser offers it
+        try {
+          if (typeof DeviceOrientationEvent !== "undefined" &&
+              typeof DeviceOrientationEvent.requestPermission === "function") {
+            DeviceOrientationEvent.requestPermission().catch(function () {});
+          }
+        } catch (err) {}
+        setTimeout(function () {
+          if (!tiltStatus.classList.contains("live")) {
+            tiltStatus.innerHTML = '<span class="dot"></span>Tilt: drag works too';
+          }
+        }, 2500);
+      }
+      // keyboard nudge for desktop play / testing
+      var KEYMAP = { ArrowLeft: ["x", -1], ArrowRight: ["x", 1], ArrowUp: ["y", -1], ArrowDown: ["y", 1] };
+      window.addEventListener("keydown", function (e) {
+        var m = KEYMAP[e.key];
+        if (m) { keys[m[0]] = m[1]; e.preventDefault(); }
+      });
+      window.addEventListener("keyup", function (e) {
+        var m = KEYMAP[e.key];
+        if (m && keys[m[0]] === m[1]) keys[m[0]] = 0;
+      });
+
+      // ---------- Controls ----------
+      document.getElementById("smoothBtn").addEventListener("click", smoothSand);
+      var sandName = document.getElementById("sandName");
+      document.querySelectorAll(".swatch").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          sandId = btn.getAttribute("data-sand");
+          document.querySelectorAll(".swatch").forEach(function (b) {
+            b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+          });
+          sandName.textContent = SANDS[sandId].name;
+          buildTable(); // re-skin the sand; the carved pattern stays
+          if (navigator.vibrate) navigator.vibrate(6);
+        });
+      });
+
+      // ---------- Boot ----------
+      sizeCanvases(false);
+      resetSwing();
+      var resizeTimer = null;
+      window.addEventListener("resize", function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () { sizeCanvases(true); }, 120);
+      });
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>

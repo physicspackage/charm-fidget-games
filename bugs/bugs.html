@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Bugs is defined by its blank white screen, so it stays light
+         even when the system is in dark mode. -->
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:," />
+    <title>Bugs</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif;
+        background: #ffffff;
+        color: #221c18;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #stage {
+        position: fixed;
+        inset: 0;
+        background: #ffffff;
+      }
+      canvas#view {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+        cursor: pointer;
+        outline: none;
+      }
+      canvas#view:focus-visible {
+        box-shadow: inset 0 0 0 2px #d8d0c4;
+      }
+
+      /* ---------- overlays (never block a tap on the white) ---------- */
+      .bar {
+        position: absolute;
+        left: 0; right: 0;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        pointer-events: none;
+        z-index: 3;
+      }
+      .bar.top {
+        top: 0;
+        padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
+      }
+      .bar.bottom {
+        bottom: 0;
+        align-items: flex-end;
+        justify-content: center;
+        padding: 0 calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+      }
+      .bar > * { pointer-events: auto; }
+
+      .back {
+        color: #4c443d;
+        text-decoration: none;
+        font-size: 15px;
+        font-weight: 600;
+        padding: 8px 14px;
+        min-height: 40px;
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        background: rgba(255,255,255,0.92);
+        border: 1px solid #e4ded6;
+        box-shadow: 0 1px 4px rgba(60,45,25,0.08);
+      }
+      .topright {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        pointer-events: none;
+      }
+      .topright > * { pointer-events: auto; }
+      #countBadge {
+        font-size: 13.5px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: #6d645b;
+        background: rgba(255,255,255,0.92);
+        border: 1px solid #e4ded6;
+        padding: 8px 12px;
+        border-radius: 999px;
+        min-height: 40px;
+        display: inline-flex;
+        align-items: center;
+        white-space: nowrap;
+      }
+      #clearBtn {
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        color: #4c443d;
+        background: rgba(255,255,255,0.92);
+        border: 1px solid #e4ded6;
+        border-radius: 999px;
+        padding: 8px 14px;
+        min-height: 40px;
+        cursor: pointer;
+        box-shadow: 0 1px 4px rgba(60,45,25,0.08);
+      }
+      #clearBtn:active { transform: translateY(1px); }
+      #clearBtn[hidden] { display: none; }
+
+      /* ---------- max-bugs control ---------- */
+      .panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        max-width: 100%;
+      }
+      .stepper {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        background: rgba(255,255,255,0.94);
+        border: 1px solid #e4ded6;
+        border-radius: 999px;
+        padding: 4px;
+        box-shadow: 0 2px 10px rgba(60,45,25,0.10);
+      }
+      .stepper button {
+        font: inherit;
+        border: none;
+        cursor: pointer;
+        background: #f3efe9;
+        color: #221c18;
+        border-radius: 999px;
+      }
+      .stepper button:active { transform: translateY(1px); background: #e9e2d7; }
+      .stepBtn {
+        width: 44px;
+        height: 44px;
+        min-height: 44px;
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .stepLabel {
+        min-width: 118px;
+        text-align: center;
+        font-size: 15px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .stepLabel small {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #9a9086;
+      }
+      .chips {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      .chip {
+        font: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: #6d645b;
+        background: rgba(255,255,255,0.94);
+        border: 1px solid #e4ded6;
+        border-radius: 999px;
+        min-width: 48px;
+        min-height: 40px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      .chip[aria-pressed="true"] {
+        background: #221c18;
+        border-color: #221c18;
+        color: #ffffff;
+      }
+      .chip:active { transform: translateY(1px); }
+
+      /* ---------- empty-screen hint ---------- */
+      #hint {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        pointer-events: none;
+        z-index: 2;
+        opacity: 1;
+        transition: opacity 0.45s ease;
+        padding: 70px 30px 120px;
+        text-align: center;
+      }
+      #hint.gone { opacity: 0; }
+      #hint p {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 600;
+        color: #b7aea3;
+      }
+      #hint p.sub {
+        font-size: 13.5px;
+        font-weight: 500;
+        color: #cdc5ba;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #hint { transition: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="view" tabindex="0" role="button" aria-label="White play area. Tap anywhere and ants swarm in to that spot."></canvas>
+
+      <div id="hint" aria-hidden="true">
+        <svg width="44" height="30" viewBox="0 0 44 30" fill="none" aria-hidden="true">
+          <g stroke="#cfc7bb" stroke-width="2" stroke-linecap="round">
+            <path d="M14 12 L6 5"/><path d="M13 16 L4 15"/><path d="M14 20 L7 27"/>
+            <path d="M30 12 L38 5"/><path d="M31 16 L40 15"/><path d="M30 20 L37 27"/>
+            <path d="M25 9 L29 3"/><path d="M27 10 L33 6"/>
+          </g>
+          <ellipse cx="13" cy="16" rx="6" ry="4.4" fill="#cfc7bb"/>
+          <ellipse cx="22" cy="16" rx="4.4" ry="3.4" fill="#bfb5a6"/>
+          <circle cx="28.5" cy="15" r="3.4" fill="#cfc7bb"/>
+        </svg>
+        <p>Tap anywhere</p>
+        <p class="sub">The bugs will come. Tap somewhere else and they'll follow.</p>
+      </div>
+
+      <div class="bar top">
+        <a class="back" href="../fidget-games/">← Games</a>
+        <div class="topright">
+          <span id="countBadge">0 / 20</span>
+          <button id="clearBtn" type="button" hidden>Clear</button>
+        </div>
+      </div>
+
+      <div class="bar bottom">
+        <div class="panel">
+          <div class="chips" role="group" aria-label="Max bugs quick set">
+            <button class="chip" type="button" data-cap="5" aria-pressed="false">5</button>
+            <button class="chip" type="button" data-cap="10" aria-pressed="false">10</button>
+            <button class="chip" type="button" data-cap="20" aria-pressed="true">20</button>
+            <button class="chip" type="button" data-cap="35" aria-pressed="false">35</button>
+            <button class="chip" type="button" data-cap="50" aria-pressed="false">50</button>
+          </div>
+          <div class="stepper">
+            <button class="stepBtn" id="minusBtn" type="button" aria-label="Fewer bugs">−</button>
+            <div class="stepLabel"><small>Max bugs</small><span id="capVal">20</span></div>
+            <button class="stepBtn" id="plusBtn" type="button" aria-label="More bugs">+</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      "use strict";
+
+      // ============================================================
+      // Bugs — tap the white, ants pour in off the edges, touch the
+      // spot, then jitter and wander until they drift off the edge
+      // and it's white again. A new tap redirects every bug still
+      // on screen and tops the swarm back up to the max from the
+      // edges. The max is a cap, never a fresh batch per tap.
+      // ============================================================
+
+      var stage = document.getElementById("stage");
+      var view = document.getElementById("view");
+      var ctx = view.getContext("2d");
+      var hint = document.getElementById("hint");
+      var countBadge = document.getElementById("countBadge");
+      var clearBtn = document.getElementById("clearBtn");
+      var capVal = document.getElementById("capVal");
+
+      var DPR = Math.min(window.devicePixelRatio || 1, 2);
+      var W = 0, H = 0; // stage size, CSS px
+
+      var reduced = false;
+      try { reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+
+      var CAP_MIN = 5, CAP_MAX = 50;
+      var cap = 20;
+
+      var bugs = [];        // live ants
+      var pending = [];     // {delay, tx, ty} — ants about to pour in
+      var ripples = [];     // {x, y, r, a}
+      var lastTarget = null;
+
+      function rand(a, b) { return a + Math.random() * (b - a); }
+      function wrapAngle(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      }
+
+      // ---------- sizing ----------
+      function resize() {
+        var r = stage.getBoundingClientRect();
+        W = Math.max(200, Math.floor(r.width));
+        H = Math.max(200, Math.floor(r.height));
+        view.width = W * DPR;
+        view.height = H * DPR;
+      }
+      window.addEventListener("resize", function () { resize(); });
+
+      // ---------- spawning ----------
+      function edgeSpawnPos() {
+        var edge = Math.floor(Math.random() * 4);
+        var m = 22;
+        if (edge === 0) return { x: rand(0, W), y: -m };        // top
+        if (edge === 1) return { x: rand(0, W), y: H + m };     // bottom
+        if (edge === 2) return { x: -m, y: rand(0, H) };        // left
+        return { x: W + m, y: rand(0, H) };                     // right
+      }
+
+      function makeBug(tx, ty) {
+        var p = edgeSpawnPos();
+        return {
+          x: p.x, y: p.y,
+          // each ant aims at its own point in a loose ring around the tap
+          tx: tx + rand(-20, 20), ty: ty + rand(-20, 20),
+          heading: Math.atan2(ty - p.y, tx - p.x),
+          speed: 0,
+          seekSpeed: rand(250, 370),
+          wanderSpeed: rand(55, 115),
+          leaveSpeed: rand(150, 225),
+          state: "seek",
+          wanderLeft: 0,
+          exitX: 0, exitY: 0,
+          legPhase: rand(0, Math.PI * 2),
+          size: rand(0.9, 1.2),
+          twitch: rand(0, Math.PI * 2)
+        };
+      }
+
+      function pickExit(b) {
+        // head for the nearest edge, with a little spread along it
+        var dTop = b.y, dBot = H - b.y, dLeft = b.x, dRight = W - b.x;
+        var m = Math.min(dTop, dBot, dLeft, dRight);
+        if (m === dTop)    { b.exitX = b.x + rand(-70, 70); b.exitY = -30; }
+        else if (m === dBot)   { b.exitX = b.x + rand(-70, 70); b.exitY = H + 30; }
+        else if (m === dLeft)  { b.exitX = -30; b.exitY = b.y + rand(-70, 70); }
+        else                   { b.exitX = W + 30; b.exitY = b.y + rand(-70, 70); }
+      }
+
+      // ---------- the tap ----------
+      function summon(x, y) {
+        lastTarget = { x: x, y: y };
+        ripples.push({ x: x, y: y, r: 6, a: 0.55 });
+        // every bug already out there turns and runs for the new spot
+        for (var i = 0; i < bugs.length; i++) {
+          var b = bugs[i];
+          b.state = "seek";
+          b.tx = x + rand(-20, 20);
+          b.ty = y + rand(-20, 20);
+        }
+        // top up to the cap with fresh bugs off the edges — staggered
+        // a touch so they pour in instead of blinking in all at once
+        var need = cap - bugs.length - pending.length;
+        for (var j = 0; j < need; j++) {
+          pending.push({ delay: j * rand(28, 55) / 1000, tx: x, ty: y });
+        }
+        if (navigator.vibrate) navigator.vibrate(6);
+        syncChrome();
+      }
+
+      stage.addEventListener("pointerdown", function (e) {
+        if (e.target.closest("button, a, .panel")) return;
+        var r = view.getBoundingClientRect();
+        var x = (e.clientX - r.left) * (W / r.width);
+        var y = (e.clientY - r.top) * (H / r.height);
+        summon(x, y);
+      });
+
+      // ---------- bug behaviour ----------
+      function steer(b, tx, ty, turnRate, dt, jitter) {
+        var desired = Math.atan2(ty - b.y, tx - b.x);
+        var diff = wrapAngle(desired - b.heading);
+        var maxTurn = turnRate * dt;
+        if (diff > maxTurn) diff = maxTurn;
+        if (diff < -maxTurn) diff = -maxTurn;
+        b.heading += diff + (Math.random() - 0.5) * jitter * dt;
+      }
+
+      function updateBug(b, dt, now) {
+        var targetSpeed;
+        if (b.state === "seek") {
+          var dx = b.tx - b.x, dy = b.ty - b.y;
+          var dist = Math.hypot(dx, dy);
+          if (dist < 16) {
+            // touched the spot — now it just wanders
+            b.state = "wander";
+            b.wanderLeft = rand(6, 16);
+            b.heading = rand(0, Math.PI * 2);
+            targetSpeed = b.wanderSpeed;
+          } else {
+            steer(b, b.tx, b.ty, 7.5, dt, reduced ? 1.2 : 3.2);
+            targetSpeed = b.seekSpeed * Math.min(1, Math.max(0.35, dist / 90));
+          }
+        } else if (b.state === "wander") {
+          b.wanderLeft -= dt;
+          // restless jitter: constant small turns, the odd sharp one
+          b.heading += (Math.random() - 0.5) * (reduced ? 2.2 : 5.2) * dt;
+          b.heading += Math.sin(now * 0.011 + b.twitch) * 1.1 * dt;
+          if (Math.random() < dt * 0.55) b.heading += rand(-1.15, 1.15);
+          targetSpeed = b.wanderSpeed;
+          if (b.wanderLeft <= 0) {
+            b.state = "leave";
+            pickExit(b);
+          }
+        } else { // leave — make for the nearest edge and off
+          steer(b, b.exitX, b.exitY, 5.5, dt, 0.7);
+          targetSpeed = b.leaveSpeed;
+        }
+        // ease toward the state's speed so starts/stops scuttle, not glide
+        b.speed += (targetSpeed - b.speed) * Math.min(1, dt * 7);
+        b.legPhase += dt * (7 + b.speed * 0.085) * (b.state === "seek" ? 1.5 : 1);
+        b.x += Math.cos(b.heading) * b.speed * dt;
+        b.y += Math.sin(b.heading) * b.speed * dt;
+        // the creepy twitch while wandering: a hair of sideways shake
+        if (b.state === "wander" && !reduced) {
+          var sh = Math.sin(now * 0.045 + b.twitch * 3) * 0.55;
+          b.x += Math.cos(b.heading + Math.PI / 2) * sh;
+          b.y += Math.sin(b.heading + Math.PI / 2) * sh;
+        }
+      }
+
+      function offScreen(b) {
+        var m = 30;
+        return b.x < -m || b.x > W + m || b.y < -m || b.y > H + m;
+      }
+
+      // ---------- drawing the ant ----------
+      function drawBug(b) {
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.heading);
+        ctx.scale(b.size, b.size);
+        var ink = "#241c15";
+        var inkSoft = "#3a2f24";
+
+        // legs — three a side, scuttling out of phase
+        ctx.strokeStyle = inkSoft;
+        ctx.lineWidth = 1.25;
+        ctx.lineCap = "round";
+        var attach = [-2.6, 0, 2.6];
+        for (var side = -1; side <= 1; side += 2) {
+          for (var i = 0; i < 3; i++) {
+            var swing = Math.sin(b.legPhase + i * 1.15 + (side > 0 ? Math.PI : 0)) * 2.6;
+            var ax = attach[i];
+            var mx = ax + swing * 0.5 + (i - 1) * 1.6;
+            var my = side * 5.4;
+            var fx = ax + swing + (i - 1) * 3.1;
+            var fy = side * 8.4;
+            ctx.beginPath();
+            ctx.moveTo(ax, 0);
+            ctx.lineTo(mx, my);
+            ctx.lineTo(fx, fy);
+            ctx.stroke();
+          }
+        }
+        // antennae
+        ctx.strokeStyle = inkSoft;
+        ctx.lineWidth = 1.05;
+        var wag = Math.sin(b.legPhase * 0.7) * 0.7;
+        ctx.beginPath(); ctx.moveTo(6.6, -1); ctx.quadraticCurveTo(10.4, -3.4 + wag, 12.6, -5.4 + wag); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(6.6, 1);  ctx.quadraticCurveTo(10.4, 3.4 - wag, 12.6, 5.4 - wag); ctx.stroke();
+        // gaster (abdomen)
+        ctx.fillStyle = ink;
+        ctx.beginPath(); ctx.ellipse(-6.8, 0, 4.9, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.16)";
+        ctx.beginPath(); ctx.ellipse(-7.8, -1.2, 2.1, 1.1, -0.5, 0, Math.PI * 2); ctx.fill();
+        // thorax
+        ctx.fillStyle = inkSoft;
+        ctx.beginPath(); ctx.ellipse(0, 0, 3.4, 2.3, 0, 0, Math.PI * 2); ctx.fill();
+        // head
+        ctx.fillStyle = ink;
+        ctx.beginPath(); ctx.arc(5.2, 0, 2.6, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      // ---------- render ----------
+      function render(now) {
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // tap ripples
+        for (var i = ripples.length - 1; i >= 0; i--) {
+          var rp = ripples[i];
+          rp.r += 95 * (1 / 60);
+          rp.a -= 0.9 * (1 / 60);
+          if (rp.a <= 0) { ripples.splice(i, 1); continue; }
+          ctx.strokeStyle = "rgba(90,75,60," + Math.max(0, rp.a).toFixed(3) + ")";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2); ctx.stroke();
+        }
+
+        for (var j = 0; j < bugs.length; j++) drawBug(bugs[j]);
+      }
+
+      // ---------- main loop ----------
+      var last = performance.now();
+      var lastCount = -1;
+      function frame(now) {
+        requestAnimationFrame(frame);
+        var dt = Math.min((now - last) / 1000, 0.05);
+        last = now;
+        if (dt > 0) {
+          // let the queued bugs pour in
+          for (var i = pending.length - 1; i >= 0; i--) {
+            pending[i].delay -= dt;
+            if (pending[i].delay <= 0) {
+              bugs.push(makeBug(pending[i].tx, pending[i].ty));
+              pending.splice(i, 1);
+            }
+          }
+          for (var k = bugs.length - 1; k >= 0; k--) {
+            updateBug(bugs[k], dt, now);
+            if (bugs[k].state !== "seek" && offScreen(bugs[k])) bugs.splice(k, 1);
+          }
+          if (bugs.length !== lastCount) { lastCount = bugs.length; syncChrome(); }
+        }
+        render(now);
+      }
+
+      // ---------- chrome (count, hint, clear) ----------
+      function syncChrome() {
+        var n = bugs.length + pending.length;
+        countBadge.textContent = bugs.length + " / " + cap;
+        clearBtn.hidden = n === 0;
+        hint.classList.toggle("gone", n > 0);
+      }
+
+      clearBtn.addEventListener("click", function () {
+        bugs.length = 0;
+        pending.length = 0;
+        ripples.length = 0;
+        lastCount = -1;
+        syncChrome();
+        if (navigator.vibrate) navigator.vibrate(8);
+      });
+
+      // ---------- max-bugs control ----------
+      function setCap(v) {
+        cap = Math.max(CAP_MIN, Math.min(CAP_MAX, Math.round(v / 5) * 5));
+        capVal.textContent = cap;
+        document.querySelectorAll(".chip").forEach(function (ch) {
+          ch.setAttribute("aria-pressed", parseInt(ch.getAttribute("data-cap"), 10) === cap ? "true" : "false");
+        });
+        // lowering the cap never kills bugs mid-wander — they just
+        // aren't topped up again until the count falls below it
+        syncChrome();
+      }
+      document.getElementById("minusBtn").addEventListener("click", function () { setCap(cap - 5); });
+      document.getElementById("plusBtn").addEventListener("click", function () { setCap(cap + 5); });
+      document.querySelectorAll(".chip").forEach(function (ch) {
+        ch.addEventListener("click", function () {
+          setCap(parseInt(ch.getAttribute("data-cap"), 10));
+          if (navigator.vibrate) navigator.vibrate(5);
+        });
+      });
+      view.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          summon(W / 2, H / 2);
+        }
+      });
+      window.addEventListener("keydown", function (e) {
+        if (e.key === "c" || e.key === "C") clearBtn.click();
+        if (e.key === "-" || e.key === "_") setCap(cap - 5);
+        if (e.key === "=" || e.key === "+") setCap(cap + 5);
+      });
+
+      // ---------- boot ----------
+      resize();
+      setCap(20);
+      syncChrome();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>

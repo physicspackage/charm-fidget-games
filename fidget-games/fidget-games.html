@@ -26,6 +26,8 @@
         --c-sudoku: #3f639e;
         --c-snake: #5d8a1e;
         --c-tornado: #64748b;
+        --c-sand: #9a6b1f;
+        --c-bugs: #7f1d1d;
         --c-maker: #8a5a1e;
       }
       @media (prefers-color-scheme: dark) {
@@ -44,6 +46,8 @@
           --c-sudoku: #7aa5e0;
           --c-snake: #a3d94e;
           --c-tornado: #a8bdd0;
+          --c-sand: #e8c268;
+          --c-bugs: #f87171;
           --c-maker: #e0b45c;
         }
       }
@@ -314,6 +318,56 @@
                 <span class="chip">Shake to stir the storm</span>
                 <span class="chip">Catch &amp; fling debris</span>
                 <span class="chip">Live wind readout</span>
+              </span>
+            </span>
+          </a>
+        </li>
+
+        <li>
+          <a class="card" style="--game: var(--c-sand)" href="../sand-pendulum/">
+            <span class="icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M24 5v6" />
+                <path d="M24 11L14 30M24 11l10 19" stroke-width="1.6" stroke-dasharray="3 4" />
+                <path d="M24 11L31 28" />
+                <circle cx="33" cy="32" r="4.5" fill="currentColor" stroke="none" />
+                <path d="M8 40c5-4 11-6 16-6s11 2 16 6c-5 3-11 4-16 4s-11-1-16-4z" stroke-width="1.6" />
+                <path d="M15 39c3-2 6-3 9-3s6 1 9 3" stroke-width="1.4" />
+              </svg>
+            </span>
+            <span class="body">
+              <span class="name">Sand Pendulum <span class="go">Play →</span></span>
+              <p class="desc">Drag the brass bob back and let it go. It swings and slowly precesses, carving rosette patterns in the sand — tilt the Charm to feed it energy and keep it swinging.</p>
+              <span class="controls">
+                <span class="chip">Drag &amp; release the bob</span>
+                <span class="chip">Tilt to keep it swinging</span>
+                <span class="chip">Pale Sand · Terracotta · Sage · Dark Slate</span>
+                <span class="chip">Smooth sand wipes clean</span>
+              </span>
+            </span>
+          </a>
+        </li>
+
+        <li>
+          <a class="card" style="--game: var(--c-bugs)" href="../bugs/">
+            <span class="icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <ellipse cx="24" cy="30" rx="6" ry="8" />
+                <circle cx="24" cy="19" r="4.5" />
+                <path d="M21 15l-3-4M27 15l3-4" />
+                <path d="M19 26l-7-3M19 32l-7 2M20 37l-5 5M29 26l7-3M29 32l7 2M28 37l5 5" />
+                <circle cx="10" cy="10" r="1.6" fill="currentColor" stroke="none" />
+                <circle cx="39" cy="12" r="1.6" fill="currentColor" stroke="none" />
+                <circle cx="40" cy="40" r="1.6" fill="currentColor" stroke="none" />
+              </svg>
+            </span>
+            <span class="body">
+              <span class="name">Bugs <span class="go">Play →</span></span>
+              <p class="desc">A blank white screen — tap anywhere and a swarm of ants pours in off the edges to that spot, touches it, then jitters around and wanders off the edge until it's white again. Tap somewhere new and the bugs still out there swarm over, topped back up to your max.</p>
+              <span class="controls">
+                <span class="chip">Tap to summon the swarm</span>
+                <span class="chip">New tap redirects them</span>
+                <span class="chip">Max bugs: 5 · 10 · 20 · 35 · 50</span>
               </span>
             </span>
           </a>
