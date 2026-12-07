@@ -101,6 +101,29 @@
         margin-top: 2px;
         font-variant-numeric: tabular-nums;
       }
+      .hud .refresh-btn {
+        margin-top: 6px;
+        display: inline-flex; align-items: center; gap: 6px;
+        min-height: 32px; padding: 5px 11px;
+        background: var(--btn-bg-active);
+        border: 1px solid var(--accent);
+        border-radius: 999px;
+        color: var(--accent);
+        font-family: inherit;
+        font-size: 11px; font-weight: 700;
+        letter-spacing: 0.12em; text-transform: uppercase;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .hud .refresh-btn svg { width: 14px; height: 14px; fill: currentColor; flex: 0 0 auto; }
+      .hud .refresh-btn:active { filter: brightness(1.2); }
+      .hud .refresh-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .hud .refresh-btn.spinning svg { animation: refresh-spin 0.7s linear infinite; }
+      .hud .refresh-btn[disabled] { opacity: 0.75; }
+      @keyframes refresh-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .hud .refresh-btn.spinning svg { animation: none; }
+      }
 
       /* ---------- Play field ---------- */
       main.stage {
@@ -227,6 +250,10 @@
         <div class="lives" id="lives" aria-label="Ships remaining"></div>
         <div class="wave" id="wave">Wave 1</div>
         <div class="best" id="best">Best 0</div>
+        <button class="refresh-btn" id="refreshBtn" type="button" aria-label="Refresh page — load the fresh build" title="Refresh — load the fresh build">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08a6 6 0 1 1-1.41-6.24L13 11h7V4l-2.35 2.35z"/></svg>
+          <span>Refresh</span>
+        </button>
       </div>
     </header>
 
@@ -236,9 +263,9 @@
         <div class="panel">
           <h1 id="ov-title">ASTEROIDS</h1>
           <div class="final-score hidden" id="ov-final"></div>
-          <p id="ov-text">Blast the rocks before they blast you. Big rocks split into smaller ones — clear the whole wave to move on. Three ships per game.</p>
+          <p id="ov-text">Blast the rocks before they blast you. Big rocks split into smaller ones — clear the whole wave to move on. Three ships per game. On the Charm, START records how you're holding it — tip it slightly forward (top edge away from you) to thrust, and ease back to your hold to cut the engine.</p>
           <button class="big-btn" id="start-btn" type="button">▶ START</button>
-          <div class="keys-hint">Keyboard: ← → turn · ↑ thrust · Space fire</div>
+          <div class="keys-hint">Keyboard: ← → turn · ↑ thrust · Space fire<br />Charm: tilt fwd = thrust · the THRUST button still works too</div>
         </div>
       </div>
     </main>
@@ -353,6 +380,96 @@
       var sndShip = function () { noiseBurst(0.7, 0.28); blip(220, 0.7, "sawtooth", 0.1, 40); };
       var sndExtra = function () { blip(660, 0.1, "square", 0.07); setTimeout(function(){ blip(990, 0.16, "square", 0.07); }, 110); };
 
+      // ---------- TiltInput (Chief's drop-in tilt reader, as shipped in
+      // the Lunar Lander, with its pitchDeg extension) ----------
+      // Generic Sensor API Accelerometer; on the Charm the feed only
+      // starts after the first touch. read() returns pitchDeg: degrees
+      // tilted forward of the zeroed hold (top edge away = positive).
+      var TiltInput = (function () {
+        var R2D = 180 / Math.PI;
+        var o = { maxTiltDeg: 30, deadzoneDeg: 3, smooth: 0.25, invertX: false, invertY: false,
+                  freshMs: 2000, dragEl: null, dragFullPx: 110, startBtn: null };
+        var accel = null, lastReading = 0, roll = 0, pitch = 0, rollS = 0, pitchS = 0;
+        var zeroRoll = 0, zeroPitch = 0, haveZero = false;
+        var drag = { down: false, id: null, sx: 0, sy: 0, x: 0, y: 0 };
+        var kickedAt = 0;
+
+        // roll/pitch from the gravity vector. Never atan2(ax, az): it snaps at +/-90 deg when upright.
+        function tiltFromAccel(ax, ay, az) {
+          return {
+            roll:  Math.atan2(ax, Math.sqrt(ay * ay + az * az)) * R2D,
+            pitch: Math.atan2(ay, Math.sqrt(ax * ax + az * az)) * R2D
+          };
+        }
+        function shape(deg) {            // deadzone + clamp -> -1..1
+          var a = Math.abs(deg);
+          if (a < o.deadzoneDeg) return 0;
+          var n = (a - o.deadzoneDeg) / (o.maxTiltDeg - o.deadzoneDeg);
+          return (deg < 0 ? -1 : 1) * Math.min(1, n);
+        }
+        function startSensor() {
+          if (accel || typeof Accelerometer === 'undefined') return;
+          try {
+            accel = new Accelerometer({ frequency: 60 });
+            accel.addEventListener('reading', function () {
+              var t = tiltFromAccel(accel.x, accel.y, accel.z);
+              roll = t.roll; pitch = t.pitch; lastReading = performance.now();
+              if (!haveZero) { zeroRoll = roll; zeroPitch = pitch; haveZero = true; }
+            });
+            accel.addEventListener('error', function () { accel = null; });  // NotAllowed/NotReadable -> no tilt
+            accel.start();
+          } catch (e) { accel = null; }
+        }
+        function restart() { try { if (accel) accel.stop(); } catch (e) {} accel = null; startSensor(); }
+        function live() { return lastReading > 0 && performance.now() - lastReading < o.freshMs; }
+
+        function bindDrag(el) {
+          el.addEventListener('pointerdown', function (e) {
+            if (drag.down) return;
+            drag.down = true; drag.id = e.pointerId; drag.sx = e.clientX; drag.sy = e.clientY; drag.x = drag.y = 0;
+            try { el.setPointerCapture(e.pointerId); } catch (err) {}
+            if (!live()) restart();          // the touch itself is the unlock the Charm WebView wants
+          });
+          el.addEventListener('pointermove', function (e) {
+            if (!drag.down || e.pointerId !== drag.id) return;
+            drag.x = Math.max(-1, Math.min(1, (e.clientX - drag.sx) / o.dragFullPx));
+            drag.y = Math.max(-1, Math.min(1, (e.clientY - drag.sy) / o.dragFullPx));
+          });
+          function up(e) { if (e && e.pointerId !== drag.id) return; drag.down = false; drag.x = drag.y = 0; }
+          el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+        }
+
+        return {
+          tiltFromAccel: tiltFromAccel, shape: shape,
+          init: function (opts) {
+            for (var k in opts) o[k] = opts[k];
+            startSensor();
+            if (o.dragEl) bindDrag(o.dragEl);
+            if (o.startBtn) o.startBtn.addEventListener('click', function () { restart(); });
+            document.addEventListener('visibilitychange', function () { if (!document.hidden && !live()) restart(); });
+          },
+          calibrate: function () { zeroRoll = roll; zeroPitch = pitch; haveZero = true; },   // zero to how it's being held now
+          isLive: live,
+          // Call once per frame (rAF). Also acts as the watchdog: restart a stalled feed after 3.5 s.
+          read: function () {
+            var now = performance.now();
+            if (!live() && now - kickedAt > 3500 && !document.hidden && accel) { kickedAt = now; restart(); }
+            if (live()) {
+              rollS += (roll - zeroRoll - rollS) * o.smooth;
+              pitchS += (pitch - zeroPitch - pitchS) * o.smooth;
+              var x = -shape(rollS), y = -shape(pitchS);
+              // pitchDeg: degrees tilted forward of the zeroed hold
+              // (top edge away from the holder). Positive = forward.
+              var fwd = -pitchS;
+              return { x: o.invertX ? -x : x, y: o.invertY ? -y : y,
+                       pitchDeg: o.invertY ? -fwd : fwd, source: 'tilt', live: true };
+            }
+            if (drag.down) return { x: drag.x, y: drag.y, pitchDeg: 0, source: 'drag', live: false };
+            return { x: 0, y: 0, pitchDeg: 0, source: 'none', live: false };
+          }
+        };
+      })();
+
       // ---------- Game state ----------
       var TAU = Math.PI * 2;
       var state = "menu"; // menu | playing | dying | over
@@ -360,6 +477,19 @@
       var ship = null, bullets = [], rocks = [], parts = [];
       var keys = { left: false, right: false, thrust: false, fire: false };
       var respawnTimer = 0, waveTimer = 0, lastFire = 0, shake = 0, timeMs = 0;
+
+      // Tilt throttle (Charm): START zeroes the forward/back tilt to
+      // however the Charm is being held at that moment; tipping slightly
+      // forward of that hold (pitchDeg >= TILT_ENGAGE_DEG) engages
+      // thrust, and easing back near the hold (pitchDeg <=
+      // TILT_RELEASE_DEG) cuts it — the same scheme as the Lunar
+      // Lander's tilt throttle. The gap between the two angles keeps
+      // it from flickering at the edge. The THRUST button lights
+      // while tilt thrust is on, and the button/keyboard still work.
+      var tiltSample = { x: 0, y: 0, pitchDeg: 0, source: "none", live: false };
+      var tiltThrustOn = false;
+      var TILT_ENGAGE_DEG = 5, TILT_RELEASE_DEG = 2;
+      var thrustBtn = document.getElementById("btn-thrust");
 
       var ROCK_R = [0, 16, 30, 52];      // index by size 1..3
       var ROCK_PTS = [0, 100, 50, 20];   // small, medium, large
@@ -434,6 +564,9 @@
       // ---------- Flow ----------
       function startGame() {
         audio();
+        tiltThrustOn = false;
+        thrustBtn.classList.remove("held");
+        if (TiltInput.isLive()) TiltInput.calibrate(); // zero tilt to how it's being held now
         score = 0; lives = 3; wave = 1; nextExtraAt = 10000;
         bullets = []; parts = [];
         ship = newShip();
@@ -522,6 +655,22 @@
           }
         }
 
+        // Tilt throttle: one TiltInput read per frame (its watchdog
+        // also restarts a stalled sensor feed). Engage at >= 5 deg
+        // forward of the START hold, release at <= 2 deg.
+        tiltSample = TiltInput.read();
+        if (state === "playing" && ship && !ship.dead) {
+          if (tiltSample.source === "tilt") {
+            if (!tiltThrustOn && tiltSample.pitchDeg >= TILT_ENGAGE_DEG) tiltThrustOn = true;
+            else if (tiltThrustOn && tiltSample.pitchDeg <= TILT_RELEASE_DEG) tiltThrustOn = false;
+          } else {
+            tiltThrustOn = false; // sensor asleep/stalled — engine off, button still works
+          }
+        } else {
+          tiltThrustOn = false;
+        }
+        thrustBtn.classList.toggle("held", tiltThrustOn);
+
         if (state !== "playing") return;
 
         if (waveTimer > 0) {
@@ -532,8 +681,8 @@
         // ship steering
         if (keys.left) ship.a -= 4.4 * dt;
         if (keys.right) ship.a += 4.4 * dt;
-        ship.thrusting = keys.thrust;
-        if (keys.thrust) {
+        ship.thrusting = keys.thrust || tiltThrustOn;
+        if (ship.thrusting) {
           ship.vx += Math.cos(ship.a) * 300 * dt;
           ship.vy += Math.sin(ship.a) * 300 * dt;
           if (Math.random() < 0.55) {
@@ -746,11 +895,44 @@
       });
       window.addEventListener("blur", function () {
         keys.left = keys.right = keys.thrust = keys.fire = false;
+        tiltThrustOn = false;
         var held = document.querySelectorAll(".ctl.held");
         for (var i = 0; i < held.length; i++) held[i].classList.remove("held");
       });
 
       startBtn.addEventListener("click", startGame);
+
+      /* Force refresh — reloads the page itself with a cache-busting
+         query param so the Charm WebView can't hand back a stale
+         cached build. Also best-effort clears Cache Storage first.
+         Same button as the Lunar Lander's. */
+      document.getElementById("refreshBtn").addEventListener("click", function () {
+        var btn = this;
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.classList.add("spinning");
+        function doReload() {
+          try {
+            var url = new URL(window.location.href);
+            url.searchParams.set("_r", Date.now().toString());
+            window.location.replace(url.toString());
+          } catch (e) {
+            try { window.location.reload(); } catch (e2) {}
+          }
+        }
+        var done = false;
+        function go() { if (done) return; done = true; setTimeout(doReload, 60); }
+        if (window.caches && caches.keys) {
+          caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }).catch(function () {}).then(go);
+          setTimeout(go, 500); // don't wait forever on cache clearing
+        } else {
+          go();
+        }
+        // Last-resort fallback if the navigation above was blocked.
+        setTimeout(function () { try { window.location.reload(); } catch (e) {} }, 1500);
+      });
 
       // ---------- Zoom lock: no pinch zoom, no double-tap zoom ----------
       // iOS Safari gesture events (pinch)
@@ -778,6 +960,7 @@
       for (var s = 0; s < 5; s++) rocks.push(makeRock(Math.random() * W, Math.random() * H, 3));
       ship = newShip();
       updateHUD();
+      TiltInput.init({ maxTiltDeg: 30, deadzoneDeg: 3, startBtn: startBtn });
       requestAnimationFrame(frame);
     </script>
   </body>

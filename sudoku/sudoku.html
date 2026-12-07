@@ -98,6 +98,28 @@
         flex: none;
       }
       .new-btn:active { transform: scale(0.97); }
+      .header-btns { display: flex; gap: 8px; flex: none; align-items: center; }
+      .refresh-btn {
+        background: var(--surface);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 700;
+        padding: 0 14px;
+        min-height: 48px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .refresh-btn:active { transform: scale(0.97); }
+      .refresh-btn svg { width: 17px; height: 17px; }
+      .refresh-btn.spinning svg { animation: spin 0.7s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .refresh-btn.spinning svg { animation: none; }
+      }
 
       .stats {
         display: grid;
@@ -323,6 +345,8 @@
         h1 { font-size: 29px; }
         .pad button { min-height: 56px; font-size: 23px; border-radius: 10px; }
         .pad { gap: 4px; }
+        .refresh-btn { padding: 0 10px; font-size: 13px; }
+        .new-btn { padding: 0 14px; font-size: 15px; }
       }
     </style>
   </head>
@@ -333,7 +357,13 @@
           <h1>Sudoku</h1>
           <p class="tagline">A quiet puzzle for idle hands.</p>
         </div>
-        <button class="new-btn" id="newGameBtn" type="button">New game</button>
+        <div class="header-btns">
+          <button class="refresh-btn" id="refreshBtn" type="button" aria-label="Refresh — reload a fresh copy of this game">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            <span>Refresh</span>
+          </button>
+          <button class="new-btn" id="newGameBtn" type="button">New game</button>
+        </div>
       </header>
 
       <div class="difficulty" role="group" aria-label="Difficulty">
@@ -834,6 +864,28 @@
             });
             newGame();
           });
+        });
+        // Refresh: force a fresh fetch of the page instead of the cached copy.
+        document.getElementById("refreshBtn").addEventListener("click", function () {
+          var btn = this;
+          btn.classList.add("spinning");
+          btn.disabled = true;
+          function reloadFresh() {
+            try {
+              var url = new URL(window.location.href);
+              url.searchParams.set("r", Date.now().toString(36));
+              window.location.replace(url.toString());
+            } catch (err) {
+              window.location.reload();
+            }
+          }
+          if (window.caches && caches.keys) {
+            caches.keys().then(function (keys) {
+              return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+            }).then(reloadFresh, reloadFresh);
+          } else {
+            reloadFresh();
+          }
         });
         document.getElementById("newGameBtn").addEventListener("click", newGame);
         document.getElementById("againBtn").addEventListener("click", newGame);

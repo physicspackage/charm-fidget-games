@@ -85,6 +85,34 @@
         box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
       }
       #shakeBtn:active { transform: scale(0.96); }
+      #refreshBtn {
+        position: fixed;
+        z-index: 4;
+        top: max(0.75rem, env(safe-area-inset-top));
+        right: 0.75rem;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.55rem 0.95rem;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        background: rgba(10, 14, 22, 0.55);
+        backdrop-filter: blur(6px);
+        color: #eef2f7;
+        font: inherit;
+        font-weight: 600;
+        font-size: 0.9rem;
+        cursor: pointer;
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+      }
+      #refreshBtn:active { transform: scale(0.96); }
+      #refreshBtn svg { width: 1rem; height: 1rem; flex: none; }
+      #refreshBtn.spinning svg { animation: refreshSpin 0.8s linear infinite; }
+      @keyframes refreshSpin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        #refreshBtn.spinning svg { animation: none; }
+      }
       @media (prefers-color-scheme: light) {
         body { background: #39424f; }
         .chip, .hint { background: rgba(20, 26, 36, 0.5); }
@@ -104,6 +132,10 @@
     </div>
 
     <p class="hint">Catch the debris and fling it &middot; shake the charm to stir the storm</p>
+    <button id="refreshBtn" type="button" aria-label="Reload the page fresh, bypassing the cache">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      Refresh
+    </button>
     <button id="shakeBtn" type="button">Shake it</button>
 
     <script>
@@ -114,6 +146,7 @@
       var windMphEl = document.getElementById("windMph");
       var efTagEl = document.getElementById("efTag");
       var shakeBtn = document.getElementById("shakeBtn");
+      var refreshBtn = document.getElementById("refreshBtn");
 
       var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       var darkScheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -649,6 +682,25 @@
       shakeBtn.addEventListener("click", function () {
         motionPermission();
         triggerGust(1.2);
+      });
+
+      /* ---------- refresh: force a fresh fetch, not the cached copy ---------- */
+      refreshBtn.addEventListener("click", function () {
+        if (refreshBtn.classList.contains("spinning")) return;
+        refreshBtn.classList.add("spinning");
+        var reloadFresh = function () {
+          var url = window.location.pathname + "?fresh=" + Date.now() + window.location.hash;
+          window.location.replace(url);
+        };
+        if (window.caches && typeof caches.keys === "function") {
+          caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }).then(reloadFresh, reloadFresh);
+          // never leave the button stuck if the cache API hangs
+          setTimeout(reloadFresh, 1500);
+        } else {
+          reloadFresh();
+        }
       });
 
       /* ---------- zoom lock: no pinch or double-tap zoom ---------- */

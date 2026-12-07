@@ -65,6 +65,10 @@ button{touch-action:manipulation}
 .tray-foot .toggles{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
 .tray-foot button{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:8px 12px;min-height:38px;font-weight:700;cursor:pointer;font-size:12.5px}
 .tray-foot button[aria-pressed="false"]{opacity:.65}
+.refresh-ico{display:inline-block;line-height:1}
+#refreshBtn.spinning .refresh-ico{animation:refresh-spin .7s linear infinite}
+@keyframes refresh-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){#refreshBtn.spinning .refresh-ico{animation:none}}
 
 /* Controls */
 .card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px;margin-top:14px}
@@ -176,12 +180,13 @@ button{touch-action:manipulation}
         <span class="roll-config" id="rollConfig">2 × d6 — tap to roll</span>
       </button>
     </div>
-    <div class="tap-hint">👆 Tap any die on the table to re-roll just that one</div>
+    <div class="tap-hint">👆 Tap any die on the table to re-roll just that one — or shake to roll them all</div>
     <div class="tray-foot">
       <span id="trayHint">True shapes, real physics: d4 tetrahedron · d8 octahedron · d12 dodecahedron · d20 icosahedron</span>
       <div class="toggles">
         <button id="soundBtn" type="button" aria-pressed="true">🔊 Rattle on</button>
         <button id="hapticsBtn" type="button" aria-pressed="true">📳 Buzz on</button>
+        <button id="refreshBtn" type="button" aria-label="Refresh — reload a fresh copy of this page"><span class="refresh-ico" aria-hidden="true">↻</span> Refresh</button>
       </div>
     </div>
   </section>
@@ -1129,6 +1134,40 @@ button{touch-action:manipulation}
     if(hapticsOn) buzz([20,40,20]);
   });
 
+  /* Refresh: force a fresh copy of the page instead of the cached one —
+     clears the stored cache first, then reloads with a cache-busting
+     query so the Charm pulls the latest build without a restart. */
+  var refreshBtn = document.getElementById('refreshBtn');
+  if(refreshBtn){
+    refreshBtn.addEventListener('click', function(){
+      buzzTap();
+      refreshBtn.classList.add('spinning');
+      refreshBtn.disabled = true;
+      function doReload(){
+        try{
+          var u = new URL(location.href);
+          u.searchParams.set('_refresh', String(Date.now()));
+          location.replace(u.toString());
+        }catch(e){
+          location.reload();
+        }
+      }
+      try{
+        if(window.caches && typeof caches.keys === 'function'){
+          caches.keys().then(function(keys){
+            return Promise.all(keys.map(function(k){ return caches.delete(k); }));
+          }).then(doReload, doReload);
+          /* Safety net: never leave the button spinning if cache work hangs */
+          setTimeout(doReload, 1200);
+        } else {
+          doReload();
+        }
+      }catch(e){
+        doReload();
+      }
+    });
+  }
+
   var optionsToggle = document.getElementById('optionsToggle');
   var optionsPanel = document.getElementById('optionsPanel');
   var belowScroll = document.getElementById('belowScroll');
@@ -1154,6 +1193,50 @@ button{touch-action:manipulation}
     if(e.target && (e.target.tagName==='INPUT' || e.target.tagName==='TEXTAREA')) return;
     if(e.code==='Space' || e.key==='r' || e.key==='R'){ e.preventDefault(); roll(); }
   });
+
+  /* ---------- Shake to roll ----------
+     Same accelerometer already proven live on the Charm (Generic Sensor
+     API). It only starts delivering after the screen has been touched
+     once, so we try to start it at load AND re-try on every tap until
+     it's running. A shake = the acceleration magnitude spiking well
+     past gravity with a sharp change; a 1.5s debounce (plus roll()'s
+     own "already rolling" guard) keeps one shake = one roll. */
+  var shakeSensor = null, shakeLastMag = 9.8, shakeLastAt = 0;
+  function shakeCheck(x, y, z){
+    var mag = Math.sqrt(x*x + y*y + z*z);
+    var delta = Math.abs(mag - shakeLastMag);
+    shakeLastMag = mag;
+    if(rolling) return;
+    var now = performance.now();
+    if(mag > 22 && delta > 5 && now - shakeLastAt > 1500){
+      shakeLastAt = now;
+      roll();
+    }
+  }
+  function startShakeSensor(){
+    if(shakeSensor) return;
+    if(typeof window.Accelerometer !== 'undefined'){
+      try{
+        shakeSensor = new Accelerometer({frequency: 30});
+        shakeSensor.addEventListener('reading', function(){
+          shakeCheck(shakeSensor.x || 0, shakeSensor.y || 0, shakeSensor.z || 0);
+        });
+        shakeSensor.addEventListener('error', function(){ shakeSensor = null; });
+        shakeSensor.start();
+        return;
+      }catch(e){ shakeSensor = null; }
+    }
+    /* Fallback for browsers without the Generic Sensor API */
+    if(window.DeviceMotionEvent && !shakeSensor){
+      shakeSensor = 'devicemotion';
+      window.addEventListener('devicemotion', function(e){
+        var a = e.accelerationIncludingGravity;
+        if(a) shakeCheck(a.x || 0, a.y || 0, a.z || 0);
+      });
+    }
+  }
+  startShakeSensor();
+  document.addEventListener('pointerdown', startShakeSensor);
 
   /* ---------- Init ---------- */
   updateLabels();

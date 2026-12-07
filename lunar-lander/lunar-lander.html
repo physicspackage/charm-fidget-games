@@ -389,6 +389,7 @@
             <div><span class="k">▲ / W / ↑</span><span>Fire the main engine</span></div>
             <div><span class="k">Touch</span><span>Hold the buttons below the screen</span></div>
             <div><span class="k">Tilt</span><span>Tilt the Charm left &amp; right to lean — the first tap wakes the tilt sensor, and it zeroes to however you're holding it. If tilt is asleep, dragging still works.</span></div>
+            <div><span class="k">Tilt fwd</span><span>Tip the Charm slightly forward — top edge away from you — to fire the engine, and ease back to how you held it at LAUNCH to cut it. LAUNCH records your hold as "engine off," so only a slight tip past it fires. The THRUST button lights while tilt throttle is on, and the button still works too.</span></div>
             <div><span class="k">Drag</span><span>Or drag left &amp; right anywhere on the sky — the lander leans with your finger, the further you drag from where you touched down, the harder it leans. Lift your finger and it eases back to level. The LEAN readout below the top bar shows your lean as you drag.</span></div>
             <div><span class="k">Touchdown</span><span>Vertical ≤ 2.8 m/s · Drift ≤ 2.0 m/s · Nearly upright</span></div>
             <div><span class="k">Pads</span><span>Narrower pad = bigger multiplier. You have 3 landers per run.</span></div>
@@ -551,10 +552,14 @@
               // Android convention reports the reaction force, so ax is negative when the right edge
               // dips and ay is negative when the top edge dips. UNVERIFIED on Charm -> use invertX/invertY.
               var x = -shape(rollS), y = -shape(pitchS);
-              return { x: o.invertX ? -x : x, y: o.invertY ? -y : y, source: 'tilt', live: true };
+              // pitchDeg: degrees tilted forward of the zeroed hold
+              // (top edge away from the holder). Positive = forward.
+              var fwd = -pitchS;
+              return { x: o.invertX ? -x : x, y: o.invertY ? -y : y,
+                       pitchDeg: o.invertY ? -fwd : fwd, source: 'tilt', live: true };
             }
-            if (drag.down) return { x: drag.x, y: drag.y, source: 'drag', live: false };
-            return { x: 0, y: 0, source: 'none', live: false };
+            if (drag.down) return { x: drag.x, y: drag.y, pitchDeg: 0, source: 'drag', live: false };
+            return { x: 0, y: 0, pitchDeg: 0, source: 'none', live: false };
           }
         };
       })();
@@ -872,9 +877,24 @@
          finger and the target returns to level, so the ship eases
          back upright. */
       var drag = { down: false, id: null, startX: 0, lean: 0, steering: false };
-      var tiltSample = { x: 0, y: 0, source: "none", live: false };
+      var tiltSample = { x: 0, y: 0, pitchDeg: 0, source: "none", live: false };
       var DRAG_FULL_PX = 110; // horizontal drag distance for full lean
       var DRAG_MAX_DEG = 42;
+
+      /* ================= Tilt throttle =================
+         LAUNCH zeroes the forward/back tilt to however the Charm
+         is being held at that moment (TiltInput.calibrate() in
+         nextAttempt). From then on, tipping the top edge slightly
+         forward of that hold — pitchDeg at or past TILT_ENGAGE_DEG
+         — fires the main engine, and easing back to the starting
+         hold (pitchDeg at or under TILT_RELEASE_DEG) cuts it. The
+         gap between the two thresholds is hysteresis so the engine
+         doesn't chatter while hovering at the edge. The THRUST
+         button lights while tilt throttle is firing, and the
+         button / ▲ key still work as a manual override. */
+      var tiltThrustOn = false;
+      var TILT_ENGAGE_DEG = 5, TILT_RELEASE_DEG = 2;
+      var thrustBtnEl = document.getElementById("thrustBtn");
 
       function dragLeanFromEvent(e) {
         var deg = (e.clientX - drag.startX) * (DRAG_MAX_DEG / DRAG_FULL_PX);
@@ -931,7 +951,7 @@
         if (TiltInput.isLive()) {
           kind = "live";
           text = leanText(drag.lean);
-          hint = "Tilt to lean · zeroed to how you hold it";
+          hint = tiltThrustOn ? "Engine ON — ease back to your hold to cut it" : "Tilt to lean · tilt fwd = engine";
         } else if (drag.down) {
           kind = "live";
           text = leanText(drag.lean);
@@ -968,6 +988,7 @@
       function nextAttempt() {
         genTerrain();
         drag.down = false; drag.id = null; drag.lean = 0; drag.steering = false;
+        tiltThrustOn = false; thrustBtnEl.classList.remove("active");
         if (TiltInput.isLive()) TiltInput.calibrate(); // zero tilt to how it's being held now
         lander = newLander();
         particles = [];
@@ -1050,6 +1071,7 @@
 
       function finishAttempt(kind, pad, reason) {
         setThrustSound(false);
+        tiltThrustOn = false; thrustBtnEl.classList.remove("active");
         if (kind === "landed") {
           state = "landed";
           spawnDust(lander.x, groundY(lander.x));
@@ -1171,7 +1193,16 @@
         while (l.angle > Math.PI) l.angle -= Math.PI * 2;
         while (l.angle < -Math.PI) l.angle += Math.PI * 2;
 
-        l.thrusting = keys.thrust && l.fuel > 0;
+        // Tilt throttle (see the Tilt throttle note by tiltSample):
+        // forward of the LAUNCH hold engages, back at the hold cuts.
+        if (tiltSample.source === "tilt") {
+          if (!tiltThrustOn && tiltSample.pitchDeg >= TILT_ENGAGE_DEG) tiltThrustOn = true;
+          else if (tiltThrustOn && tiltSample.pitchDeg <= TILT_RELEASE_DEG) tiltThrustOn = false;
+        } else {
+          tiltThrustOn = false; // sensor asleep/stalled — engine off, button still works
+        }
+        thrustBtnEl.classList.toggle("active", tiltThrustOn && l.fuel > 0);
+        l.thrusting = (keys.thrust || tiltThrustOn) && l.fuel > 0;
         var ax = wind, ay = gravity();
         if (l.thrusting) {
           ax += Math.sin(l.angle) * THRUST_ACC;
